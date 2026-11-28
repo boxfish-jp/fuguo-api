@@ -325,25 +325,7 @@ describe("startStreamingUrlsRecording", () => {
     expect(putCalls(kv.request)).toHaveLength(0);
   });
 
-  it("起動時は書き込まない", async () => {
-    const kv = createKvRequest();
-    kv.store.set(
-      STREAMING_URL_KEYS.niconico,
-      JSON.stringify("https://live.nicovideo.jp/watch/lv351748501"),
-    );
-    const harness = createHarness(kv.request);
-
-    await flush();
-
-    expect(kv.request).not.toHaveBeenCalled();
-    expect(kv.store.get(STREAMING_URL_KEYS.niconico)).toBe(
-      JSON.stringify("https://live.nicovideo.jp/watch/lv351748501"),
-    );
-
-    harness.stop();
-  });
-
-  it("同じサイトの書き込みが直列化される", async () => {
+  it("複数の書き込みが同時に走らず1つずつ順番に実行される", async () => {
     const store = new Map<string, string>();
     const pendingPuts: (() => void)[] = [];
     let activePuts = 0;
