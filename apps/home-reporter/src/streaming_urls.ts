@@ -60,11 +60,14 @@ export const startStreamingUrlsRecording = (
   request: typeof fetch = fetch,
 ): (() => void) => {
   let stopped = false;
-  let writeChain: Promise<void> = Promise.resolve();
+  const writeChains: Record<StreamingSite, Promise<void>> = {
+    niconico: Promise.resolve(),
+    youtube: Promise.resolve(),
+  };
 
   const writeUrl = (site: StreamingSite, next: string | null): void => {
     const key = STREAMING_URL_KEYS[site];
-    writeChain = writeChain
+    writeChains[site] = writeChains[site]
       .then(async () => {
         if (stopped) {
           return;

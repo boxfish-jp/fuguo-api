@@ -343,7 +343,59 @@ describe("startStreamingUrlsRecording", () => {
     harness.stop();
   });
 
-  it("書き込みが直列化される", async () => {
+  it("同じサイトの書き込みが直列化される", async () => {
+    const store = new Map<string, string>();
+    const pendingPuts: (() => void)[] = [];
+    let activePuts = 0;
+    let maxActivePuts = 0;
+    const request = vi.fn<typeof fetch>((input, init) => {
+      const url = new URL(String(input));
+      const key = decodeURIComponent(url.pathname.split("/values/")[1] ?? "");
+      if (init?.method === "PUT") {
+        activePuts += 1;
+        maxActivePuts = Math.max(maxActivePuts, activePuts);
+        return new Promise<Response>((resolve) => {
+          pendingPuts.push(() => {
+            activePuts -= 1;
+            store.set(key, String(init.body));
+            resolve(new Response(null, { status: 200 }));
+          });
+        });
+      }
+      const value = store.get(key);
+      if (value === undefined) {
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }
+      return Promise.resolve(new Response(value, { status: 200 }));
+    });
+
+    const harness = createHarness(request);
+    harness.emit(message("niconico", true, "lv351748501"));
+    harness.emit(message("niconico", false));
+    await flush();
+
+    expect(pendingPuts).toHaveLength(1);
+    expect(maxActivePuts).toBe(1);
+
+    pendingPuts.shift()?.();
+    await flush();
+
+    expect(store.get(STREAMING_URL_KEYS.niconico)).toBe(
+      JSON.stringify("https://live.nicovideo.jp/watch/lv351748501"),
+    );
+    expect(pendingPuts).toHaveLength(1);
+    expect(maxActivePuts).toBe(1);
+
+    pendingPuts.shift()?.();
+    await flush();
+
+    expect(maxActivePuts).toBe(1);
+    expect(store.get(STREAMING_URL_KEYS.niconico)).toBe("null");
+
+    harness.stop();
+  });
+
+  it("サイトが違えば書き込みは直列化されない", async () => {
     const store = new Map<string, string>();
     const pendingPuts: (() => void)[] = [];
     let activePuts = 0;
@@ -374,18 +426,16 @@ describe("startStreamingUrlsRecording", () => {
     harness.emit(message("youtube", true, "abc123"));
     await flush();
 
-    expect(pendingPuts).toHaveLength(1);
-    expect(maxActivePuts).toBe(1);
+    expect(pendingPuts).toHaveLength(2);
+    expect(maxActivePuts).toBe(2);
 
-    pendingPuts.shift()?.();
-    await flush();
-    expect(pendingPuts).toHaveLength(1);
-    expect(maxActivePuts).toBe(1);
-
-    pendingPuts.shift()?.();
+    const resolvers = pendingPuts.splice(0);
+    for (const resolve of resolvers) {
+      resolve();
+    }
     await flush();
 
-    expect(maxActivePuts).toBe(1);
+    expect(maxActivePuts).toBe(2);
     expect(store.get(STREAMING_URL_KEYS.niconico)).toBe(
       JSON.stringify("https://live.nicovideo.jp/watch/lv351748501"),
     );
