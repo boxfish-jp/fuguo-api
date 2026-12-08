@@ -36,8 +36,11 @@ in
 
         Required when `services.home-reporter.enable = true`. It must define
         CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_KV_NAMESPACE_ID and
-        CLOUDFLARE_API_TOKEN. The user running the service must be able to
-        read it.
+        CLOUDFLARE_API_TOKEN. It must also define LIVE_UPDATE_SECRET when
+        `services.home-reporter.liveApiUrl` is set; the value must match the
+        LIVE_UPDATE_SECRET registered on the Worker. Live publishing stays
+        disabled when either is missing. The user running the service must
+        be able to read it.
       '';
     };
 
@@ -58,6 +61,18 @@ in
       default = "http://localhost:8888";
       example = "http://192.168.68.16:8888";
       description = "URL of the streamingkit hub to subscribe to. Sets STREAMING_KIT_HUB_URL.";
+    };
+
+    liveApiUrl = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "https?://.+");
+      default = null;
+      example = "https://api.example.com";
+      description = ''
+        Scheme and host (no path) of the fuguo API used to publish live
+        media info, for example "https://fuguo_api.example.workers.dev".
+        Sets FUGUO_API_BASE_URL. Live publishing is disabled when null or
+        when LIVE_UPDATE_SECRET is missing from environmentFile.
+      '';
     };
   };
 
@@ -86,7 +101,8 @@ in
           "LIVENESS_INTERVAL_MS=${toString cfg.intervalMs}"
           "LIVENESS_TTL_SECONDS=${toString cfg.ttlSeconds}"
           "STREAMING_KIT_HUB_URL=${cfg.streamingKitHubUrl}"
-        ];
+        ]
+        ++ lib.optional (cfg.liveApiUrl != null) "FUGUO_API_BASE_URL=${cfg.liveApiUrl}";
         Restart = "on-failure";
         RestartSec = "10s";
       }

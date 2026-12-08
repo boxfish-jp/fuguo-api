@@ -1,0 +1,209 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  closeSocket,
+  configureAutoResponse,
+  isSendableCloseCode,
+  type LiveStorage,
+  MEDIA_KEY,
+  type MediaSocket,
+  publishMediaInfo,
+  sendLatestMedia,
+} from "../src/live_core";
+
+const mediaInfo = (progress = 123): string =>
+  JSON.stringify({
+    type: "mediaInfo",
+    kind: "anime",
+    title: "テストアニメ",
+    episode: "3",
+    progress,
+    duration: 1440,
+    artist: "",
+    album: "",
+    artworkUrl: "",
+    uri: "",
+    playbackStatus: "Playing",
+  });
+
+const createStorage = (initial?: string) => {
+  const values = new Map<string, string>();
+  if (initial !== undefined) {
+    values.set(MEDIA_KEY, initial);
+  }
+  const get = vi.fn((key: string) => Promise.resolve(values.get(key)));
+  const put = vi.fn((key: string, value: string) => {
+    values.set(key, value);
+    return Promise.resolve();
+  });
+  const storage: LiveStorage = { get, put };
+  return { storage, get, put, values };
+};
+
+const createViewer = () => {
+  const send = vi.fn<(data: string) => void>();
+  const viewer: MediaSocket = { send };
+  return { viewer, send };
+};
+
+describe("sendLatestMedia", () => {
+  it("保存値が無ければ送らない", async () => {
+    const { storage } = createStorage();
+    const { viewer, send } = createViewer();
+
+    await sendLatestMedia(storage, viewer);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("保存値があればそのまま送る", async () => {
+    const raw = mediaInfo();
+    const { storage } = createStorage(raw);
+    const { viewer, send } = createViewer();
+
+    await sendLatestMedia(storage, viewer);
+
+    expect(send).toHaveBeenCalledWith(raw);
+  });
+});
+
+describe("publishMediaInfo", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("不正なメッセージは保存も配信もしない", async () => {
+    const { storage, put } = createStorage();
+    const { viewer, send } = createViewer();
+
+    await publishMediaInfo("{broken", storage, () => [viewer]);
+
+    expect(put).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("保存値が無ければ保存して全viewerへ配信する", async () => {
+    const raw = mediaInfo();
+    const { storage, put } = createStorage();
+    const first = createViewer();
+    const second = createViewer();
+
+    await publishMediaInfo(raw, storage, () => [first.viewer, second.viewer]);
+
+    expect(put).toHaveBeenCalledWith(MEDIA_KEY, raw);
+    expect(first.send).toHaveBeenCalledWith(raw);
+    expect(second.send).toHaveBeenCalledWith(raw);
+  });
+
+  it("同一メッセージなら保存も配信もしない", async () => {
+    const raw = mediaInfo();
+    const { storage, put } = createStorage(raw);
+    const { viewer, send } = createViewer();
+    const getViewers = vi.fn(() => [viewer]);
+
+    await publishMediaInfo(raw, storage, getViewers);
+
+    expect(put).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(getViewers).not.toHaveBeenCalled();
+  });
+
+  it("キーの順序だけが違う同一メッセージなら保存も配信もしない", async () => {
+    const parsed = JSON.parse(mediaInfo()) as Record<string, unknown>;
+    const reordered = JSON.stringify(
+      Object.fromEntries(Object.entries(parsed).reverse()),
+    );
+    const { storage, put } = createStorage(mediaInfo());
+    const { viewer, send } = createViewer();
+
+    await publishMediaInfo(reordered, storage, () => [viewer]);
+
+    expect(put).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("変化したメッセージなら保存して配信する", async () => {
+    const next = mediaInfo(124);
+    const { storage, put } = createStorage(mediaInfo(123));
+    const { viewer, send } = createViewer();
+
+    await publishMediaInfo(next, storage, () => [viewer]);
+
+    expect(put).toHaveBeenCalledWith(MEDIA_KEY, next);
+    expect(send).toHaveBeenCalledWith(next);
+  });
+
+  it("viewerの1つが例外を投げても残りへ配信しconsole.errorを出す", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { storage } = createStorage();
+    const broken: MediaSocket = {
+      send: () => {
+        throw new Error("closed");
+      },
+    };
+    const healthy = createViewer();
+
+    await publishMediaInfo(mediaInfo(), storage, () => [
+      broken,
+      healthy.viewer,
+    ]);
+
+    expect(healthy.send).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("isSendableCloseCode", () => {
+  it.each([1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011, 3000, 4999])(
+    "%iは送信できる",
+    (code) => {
+      expect(isSendableCloseCode(code)).toBe(true);
+    },
+  );
+
+  it.each([1004, 1005, 1006, 1012, 1015, 2999, 5000])(
+    "%iは送信できない",
+    (code) => {
+      expect(isSendableCloseCode(code)).toBe(false);
+    },
+  );
+});
+
+describe("closeSocket", () => {
+  const createSocket = () => {
+    const close = vi.fn<(code?: number, reason?: string) => void>();
+    return { socket: { close }, close };
+  };
+
+  it.each([1000, 1011, 3000, 4999])(
+    "送信できるcode %iはcodeとreasonで閉じる",
+    (code) => {
+      const { socket, close } = createSocket();
+
+      closeSocket(socket, code, "bye");
+
+      expect(close).toHaveBeenCalledWith(code, "bye");
+    },
+  );
+
+  it.each([1005, 1006, 1012, 5000])(
+    "送信できないcode %iはcodeなしで閉じる",
+    (code) => {
+      const { socket, close } = createSocket();
+
+      closeSocket(socket, code, "bye");
+
+      expect(close).toHaveBeenCalledWith();
+    },
+  );
+});
+
+describe("configureAutoResponse", () => {
+  it("ping/pongの組を設定する", () => {
+    const setWebSocketAutoResponse =
+      vi.fn<(request: string, response: string) => void>();
+
+    configureAutoResponse({ setWebSocketAutoResponse });
+
+    expect(setWebSocketAutoResponse).toHaveBeenCalledWith("ping", "pong");
+  });
+});

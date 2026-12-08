@@ -1,4 +1,5 @@
 import { SERVER_STATUS_KEY, STREAMING_URL_KEYS } from "./kv_keys";
+import { readLivePublisherConfig, startLivePublishing } from "./live_publisher";
 import { readLivenessConfig, startLivenessRecording } from "./liveness";
 import {
   readStreamingUrlsConfig,
@@ -7,13 +8,16 @@ import {
 
 const livenessConfig = readLivenessConfig(process.env);
 const streamingUrlsConfig = readStreamingUrlsConfig(process.env);
+const liveConfig = readLivePublisherConfig(process.env);
 
 const stopLiveness = startLivenessRecording(livenessConfig);
 const stopStreamingUrls = startStreamingUrlsRecording(streamingUrlsConfig);
+const stopLive = liveConfig === null ? null : startLivePublishing(liveConfig);
 
 const shutdown = (): void => {
   stopLiveness();
   stopStreamingUrls();
+  stopLive?.();
   process.exit(0);
 };
 
@@ -26,3 +30,12 @@ console.info(
 console.info(
   `streaming urls recording started: keys=${STREAMING_URL_KEYS.niconico},${STREAMING_URL_KEYS.youtube} hubUrl=${streamingUrlsConfig.hubUrl}`,
 );
+if (liveConfig === null) {
+  console.info(
+    "live publishing disabled: FUGUO_API_BASE_URL and LIVE_UPDATE_SECRET are required",
+  );
+} else {
+  console.info(
+    `live publishing started: apiBaseUrl=${liveConfig.apiBaseUrl} hubUrl=${liveConfig.hubUrl}`,
+  );
+}

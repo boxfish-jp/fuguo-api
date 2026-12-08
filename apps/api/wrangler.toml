@@ -6,6 +6,14 @@ compatibility_date = "2026-10-01"
 binding = "HOME_REPORTER_KV"
 id = "7d822c15048547ddbc02705ce5c5a0be"
 
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Live"]
+
 [env.staging]
 name = "fuguo_api-staging"
 routes = []
@@ -17,3 +25,11 @@ crons = []
 [[env.staging.kv_namespaces]]
 binding = "HOME_REPORTER_KV"
 id = "7d822c15048547ddbc02705ce5c5a0be"
+
+[[env.staging.durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Live"]
