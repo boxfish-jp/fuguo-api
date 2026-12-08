@@ -1,8 +1,10 @@
 import customParser from "socket.io-msgpack-parser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  isMediaInfoMessage,
   isStreamingInfoMessage,
   readStreamingKitHubUrl,
+  subscribeToMediaInfo,
   subscribeToStreamingInfo,
 } from "../src/streaming_kit_hub";
 
@@ -34,6 +36,20 @@ const validMessage = {
   wasStreaming: false,
   streamId: "lv351748501",
 };
+
+const validMediaMessage = {
+  type: "mediaInfo",
+  kind: "anime",
+  title: "テストアニメ",
+  episode: "3",
+  progress: 123,
+  duration: 1440,
+  artist: "",
+  album: "",
+  artworkUrl: "",
+  uri: "",
+  playbackStatus: "Playing",
+} as const;
 
 describe("readStreamingKitHubUrl", () => {
   it("未設定ならlocalhostを返す", () => {
@@ -217,5 +233,144 @@ describe("subscribeToStreamingInfo", () => {
       mocks.socket.disconnect.mock.invocationCallOrder[0] ?? 0,
     );
     expect(mocks.socket.disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("isMediaInfoMessage", () => {
+  it("全フィールドが正しいメッセージを通す", () => {
+    expect(isMediaInfoMessage(validMediaMessage)).toBe(true);
+  });
+
+  it("musicのメッセージを通す", () => {
+    expect(
+      isMediaInfoMessage({
+        ...validMediaMessage,
+        kind: "music",
+        artist: "アーティスト",
+        album: "アルバム",
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["null", null],
+    ["配列", []],
+    ["typeが違う", { ...validMediaMessage, type: "other" }],
+    ["kindが違う", { ...validMediaMessage, kind: "movie" }],
+    ["titleが文字列でない", { ...validMediaMessage, title: 1 }],
+    ["episodeが欠落", { ...validMediaMessage, episode: undefined }],
+    ["progressが数値でない", { ...validMediaMessage, progress: "123" }],
+    ["progressがNaN", { ...validMediaMessage, progress: Number.NaN }],
+    [
+      "durationが無限大",
+      { ...validMediaMessage, duration: Number.POSITIVE_INFINITY },
+    ],
+    ["artistが文字列でない", { ...validMediaMessage, artist: null }],
+    ["albumが文字列でない", { ...validMediaMessage, album: 1 }],
+    ["artworkUrlが文字列でない", { ...validMediaMessage, artworkUrl: false }],
+    ["uriが文字列でない", { ...validMediaMessage, uri: 1 }],
+    [
+      "playbackStatusが違う",
+      { ...validMediaMessage, playbackStatus: "Buffering" },
+    ],
+  ])("%sメッセージを弾く", (_name, value) => {
+    expect(isMediaInfoMessage(value)).toBe(false);
+  });
+});
+
+describe("subscribeToMediaInfo", () => {
+  beforeEach(() => {
+    mocks.io.mockClear();
+    mocks.socket.on.mockClear();
+    mocks.socket.off.mockClear();
+    mocks.socket.disconnect.mockClear();
+    mocks.handlers.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("ioにhubUrlとpathとparserとtransportsを渡す", () => {
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      vi.fn(),
+    );
+
+    expect(mocks.io).toHaveBeenCalledWith("http://hub.example:8888", {
+      path: "/ws",
+      parser: customParser,
+      transports: ["websocket"],
+    });
+
+    unsubscribe();
+  });
+
+  it("正しいmediaInfoだけコールバックに渡す", () => {
+    const onMediaInfo = vi.fn();
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      onMediaInfo,
+    );
+    const handleMessage = mocks.handlers.get("message");
+
+    handleMessage?.(validMediaMessage);
+
+    expect(onMediaInfo).toHaveBeenCalledWith(validMediaMessage);
+
+    unsubscribe();
+  });
+
+  it("streaming_infoはコールバックに渡さない", () => {
+    const onMediaInfo = vi.fn();
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      onMediaInfo,
+    );
+    const handleMessage = mocks.handlers.get("message");
+
+    handleMessage?.(validMessage);
+
+    expect(onMediaInfo).not.toHaveBeenCalled();
+
+    unsubscribe();
+  });
+
+  it.each([
+    ["titleが文字列でない", { ...validMediaMessage, title: 1 }],
+    ["progressがNaN", { ...validMediaMessage, progress: Number.NaN }],
+    [
+      "playbackStatusが違う",
+      { ...validMediaMessage, playbackStatus: "Buffering" },
+    ],
+  ])("%sメッセージをコールバックに渡さない", (_name, invalidMessage) => {
+    const onMediaInfo = vi.fn();
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      onMediaInfo,
+    );
+    const handleMessage = mocks.handlers.get("message");
+
+    handleMessage?.(invalidMessage);
+
+    expect(onMediaInfo).not.toHaveBeenCalled();
+
+    unsubscribe();
+  });
+
+  it("disconnectでonDisconnectを呼ぶ", () => {
+    const onDisconnect = vi.fn();
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      vi.fn(),
+      onDisconnect,
+    );
+    const handleDisconnect = mocks.handlers.get("disconnect");
+
+    handleDisconnect?.();
+
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
   });
 });

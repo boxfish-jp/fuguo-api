@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import app from "../src/app";
 import type { Bindings } from "../src/env";
-import app from "../src/index";
 import { SERVER_STATUS_KEY, STREAMING_URL_KEYS } from "../src/kv_keys";
 
 type KvGet = (
