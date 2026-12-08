@@ -139,3 +139,35 @@ home-manager switch --flake .#<name>
 ## API
 
 API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。
+
+## CI/CD
+
+GitHub Actions で lint・型検査・テストを実行し、ブランチに応じて API をデプロイします（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
+
+- `main` / `dev` への push と pull request で `lint`・`typecheck`・`test` が走ります。
+- `main` への push は本番 API、`dev` への push はテスト環境（staging）へデプロイします。
+
+ローカルでも同じチェックを実行できます。
+
+```sh
+nix run .#lint
+nix run .#typecheck
+nix run .#test
+```
+
+デプロイには次のシークレットが必要です。リポジトリ全体、または `production` / `staging` 環境に登録します。
+
+| シークレット | 説明 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Workers をデプロイする権限（例: `Workers Scripts:Edit`）を持つ API トークン。セットアップで作る KV 書き込み用トークンとは別に用意します。 |
+| `CLOUDFLARE_ACCOUNT_ID` | デプロイ先の Cloudflare アカウント ID |
+
+`production` / `staging` environment を使う場合は、environment secret を登録する前に GitHub で environment を作成してください。`dev` ブランチはまだ無いため、staging へのデプロイを始めるときに作成します。pull request ではデプロイは実行されません。
+
+staging 用の KV namespace を作成し、表示された ID を `apps/api/wrangler.toml` の `[env.staging]` にある `kv_namespaces` の `id` に設定します。このコマンドには `pnpm install` 済みの環境と、`CLOUDFLARE_ACCOUNT_ID`、KV を編集できる API トークン（または `wrangler login`）が必要です。
+
+```sh
+pnpm --filter @fuguo-api/api exec wrangler kv namespace create HOME_REPORTER_KV --env staging
+```
+
+`[env.staging]` は `main` や `compatibility_date`、`routes` などトップレベルの設定を継承しますが、`kv_namespaces` や `vars` などの binding は継承されないため明示的に書く必要があります。`routes = []` は、将来本番に custom domain を追加したときに staging が同じ route を引き継がないようにするための設定です。詳しくは [Wrangler の設定](https://developers.cloudflare.com/workers/wrangler/configuration/#environments) を参照してください。
