@@ -9,7 +9,11 @@ id = "7d822c15048547ddbc02705ce5c5a0be"
 [env.staging]
 name = "fuguo_api-staging"
 routes = []
+workers_dev = true
+
+[env.staging.triggers]
+crons = []
 
 [[env.staging.kv_namespaces]]
 binding = "HOME_REPORTER_KV"
-id = "REPLACE_WITH_STAGING_KV_NAMESPACE_ID"
+id = "7d822c15048547ddbc02705ce5c5a0be"

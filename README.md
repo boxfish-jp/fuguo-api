@@ -164,10 +164,10 @@ nix run .#test
 
 `production` / `staging` environment を使う場合は、environment secret を登録する前に GitHub で environment を作成してください。`dev` ブランチはまだ無いため、staging へのデプロイを始めるときに作成します。pull request ではデプロイは実行されません。
 
-staging 用の KV namespace を作成し、表示された ID を `apps/api/wrangler.toml` の `[env.staging]` にある `kv_namespaces` の `id` に設定します。このコマンドには `pnpm install` 済みの環境と、`CLOUDFLARE_ACCOUNT_ID`、KV を編集できる API トークン（または `wrangler login`）が必要です。
+environment secret を `production` / `staging` で分ける場合、staging の `CLOUDFLARE_ACCOUNT_ID` は production と同じアカウントを指してください。KV namespace はアカウント単位で、staging Worker は本番 KV を bind するためです。
 
-```sh
-pnpm --filter @fuguo-api/api exec wrangler kv namespace create HOME_REPORTER_KV --env staging
-```
+staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照します。専用の namespace は作りません。API は KV を読むだけで、home-reporter の書き込み先も本番 namespace なので、本番のデータをそのまま参照できます。ただし staging の binding は本番 KV を指すため、`wrangler kv key put --env staging` などの操作、将来追加される他サービス、破壊的なテストは本番データを変更します。
+
+namespace を分離する場合は、`wrangler kv namespace create` で staging 用 namespace を作成し、`apps/api/wrangler.toml` の `[env.staging]` にある `kv_namespaces` の `id` を差し替えます。API 側の差し替えだけでは足りません。home-reporter は `CLOUDFLARE_KV_NAMESPACE_ID` 1 つに書き込むため、home-reporter も staging 用 namespace に向ける（または staging 用 home-reporter を別に用意する）必要があります。
 
 `[env.staging]` は `main` や `compatibility_date`、`routes` などトップレベルの設定を継承しますが、`kv_namespaces` や `vars` などの binding は継承されないため明示的に書く必要があります。`routes = []` は、将来本番に custom domain を追加したときに staging が同じ route を引き継がないようにするための設定です。詳しくは [Wrangler の設定](https://developers.cloudflare.com/workers/wrangler/configuration/#environments) を参照してください。

@@ -62,14 +62,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check staging KV namespace ID
-        if: github.ref == 'refs/heads/dev'
-        run: |
-          if grep -q REPLACE_WITH_STAGING_KV_NAMESPACE_ID apps/api/wrangler.toml; then
-            echo "::error::apps/api/wrangler.toml の [env.staging] の KV namespace ID を設定してください"
-            exit 1
-          fi
-
       - name: Deploy to production
         if: github.ref == 'refs/heads/main'
         run: pnpm --filter @fuguo-api/api run deploy

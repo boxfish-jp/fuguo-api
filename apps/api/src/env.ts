@@ -1,5 +1,5 @@
 export type Bindings = {
-  HOME_REPORTER_KV: KVNamespace;
+  HOME_REPORTER_KV: Pick<KVNamespace, "get">;
 };
 
 export type AppEnv = {
