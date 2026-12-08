@@ -18,6 +18,26 @@
         "type": "github"
       }
     },
+    "nix-node-build": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796298281,
+        "narHash": "sha256-XRvMSf2MpF04kFHuKDfZ+6njPBywpIyRiVPp6kBOMoc=",
+        "owner": "boxfish-jp",
+        "repo": "nix-node-build",
+        "rev": "3d339f4fc277ce7a7024b32906df6f6796c0a7c9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "boxfish-jp",
+        "repo": "nix-node-build",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1791956154,
@@ -37,6 +57,7 @@
     "root": {
       "inputs": {
         "flake-utils": "flake-utils",
+        "nix-node-build": "nix-node-build",
         "nixpkgs": "nixpkgs"
       }
     },

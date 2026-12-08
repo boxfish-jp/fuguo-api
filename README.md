@@ -139,3 +139,59 @@ home-manager switch --flake .#<name>
 ## API
 
 API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。
+
+## CI/CD
+
+GitHub Actions で lint・型検査・テストを実行し、ブランチに応じて API をデプロイします（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
+
+- `main` / `dev` への push と pull request で `lint`・`typecheck`・`test` が走ります。
+- `main` への push は本番 API、`dev` への push はテスト環境（staging）へデプロイします。
+
+ローカルでも同じチェックを実行できます。
+
+```sh
+nix run .#lint
+nix run .#typecheck
+nix run .#test
+```
+
+デプロイには次のシークレットが必要です。リポジトリ全体、または `production` / `staging` 環境に登録します。
+
+| シークレット | 説明 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Workers をデプロイする権限（例: `Workers Scripts:Edit`）を持つ API トークン。セットアップで作る KV 書き込み用トークンとは別に用意します。 |
+| `CLOUDFLARE_ACCOUNT_ID` | デプロイ先の Cloudflare アカウント ID |
+
+`production` / `staging` environment を使う場合は、environment secret を登録する前に GitHub で environment を作成してください。`dev` ブランチはまだ無いため、staging へのデプロイを始めるときに作成します。pull request ではデプロイは実行されません。
+
+environment secret を `production` / `staging` で分ける場合、staging の `CLOUDFLARE_ACCOUNT_ID` は production と同じアカウントを指してください。KV namespace はアカウント単位で、staging Worker は本番 KV を bind するためです。
+
+staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照します。専用の namespace は作りません。API は KV を読むだけで、home-reporter の書き込み先も本番 namespace なので、本番のデータをそのまま参照できます。
+
+ただし staging の binding は本番 KV を指すため、CLI やダッシュボードからの書き込み操作は本番データを変更します。例えば `pnpm --filter @fuguo-api/api exec wrangler kv key put --env staging --binding HOME_REPORTER_KV <KEY> <VALUE>` は staging の設定で本番 KV に書き込みます。配信 URL や生存記録を書き換えるテストも同様です。
+
+namespace を分離する場合は、次の手順で行います。
+
+1. staging 用 namespace を作成します。`wrangler kv namespace create` の title は既存の namespace と重複できないため、別の title を付けます。このコマンドには `pnpm install` 済みの環境と、`CLOUDFLARE_ACCOUNT_ID`、セットアップ手順 3 の `Workers KV Storage Write` 権限のトークン（または `wrangler login`）が必要です。
+
+   ```sh
+   pnpm --filter @fuguo-api/api exec wrangler kv namespace create HOME_REPORTER_KV_STAGING
+   ```
+
+2. 返ってきた ID を `apps/api/wrangler.toml` の `[env.staging]` にある `kv_namespaces` の `id` に設定し、staging をデプロイし直します。
+
+   ```sh
+   pnpm --filter @fuguo-api/api exec wrangler deploy --env staging
+   ```
+
+3. staging 用 home-reporter を別途動かします。staging 用インスタンス専用の `apps/home-reporter/.env.staging` を作成します。本番の `apps/home-reporter/.env` をコピーし、`CLOUDFLARE_KV_NAMESPACE_ID` だけ staging の ID に変えてください（`CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_KV_NAMESPACE_ID` / `CLOUDFLARE_API_TOKEN` の3変数はセットアップ手順 4 の値が必要です）。本番の `apps/home-reporter/.env` は変更しないでください。本番の `start` スクリプトは `--env-file-if-exists=.env` を使うため、staging 用は専用ファイルを `--env-file` で指定して起動します（`pnpm --filter` の exec は `apps/home-reporter` で実行されるため、`.env.staging` はそのディレクトリからの相対パスです）。
+
+   ```sh
+   pnpm --filter @fuguo-api/home-reporter exec node --env-file=.env.staging --import tsx src/index.ts
+   ```
+
+   home-manager モジュールは home-reporter を1つだけ定義するため、既存の home-manager 節の例では2インスタンス目を設定できません。
+
+**注意:** 本番 home-reporter は本番 namespace のまま維持してください。唯一の home-reporter を staging 用に切り替えると、本番 API が読む namespace への書き込みが止まります。生存記録は TTL（既定 600 秒、`LIVENESS_TTL_SECONDS` で変更可、home-manager では `ttlSeconds`）で失効します。配信 URL の値には TTL がありませんが、生存記録がない間は API が null を返します。
+
+`[env.staging]` は `main` や `compatibility_date`、`routes` などトップレベルの設定を継承しますが、`kv_namespaces` や `vars` などの binding は継承されないため明示的に書く必要があります。`routes = []` は、将来本番に custom domain を追加したときに staging が同じ route を引き継がないようにするための設定です。詳しくは [Wrangler の設定](https://developers.cloudflare.com/workers/wrangler/configuration/#environments) を参照してください。
