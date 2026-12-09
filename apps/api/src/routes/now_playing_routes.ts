@@ -6,7 +6,7 @@ import {
 } from "@fuguo-api/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { verifyHomeReporterSignature } from "../home_reporter_auth";
+import { verifyHomeReporterSignature } from "../verify_home_reporter_signature";
 
 const NOW_PLAYING_OBJECT_NAME = "now_playing";
 const UPSTREAM_MAX_AGE_SECONDS = 60;

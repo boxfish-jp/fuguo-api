@@ -299,4 +299,84 @@ describe("startNowPlayingPublishing", () => {
     ).toThrow(cause);
     expect(createSocket).not.toHaveBeenCalled();
   });
+
+  it("ソケット作成が例外を投げても例外を出さず再接続を試みる", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unsubscribe = vi.fn<() => void>();
+    const subscribe = vi.fn<SubscribeToMediaInfo>(() => unsubscribe);
+    const socket = new FakeSocket();
+    const createSocket = vi
+      .fn<CreateNowPlayingSocket>()
+      .mockImplementationOnce(() => {
+        throw new Error("connect failed");
+      })
+      .mockImplementation(() => socket as unknown as WebSocket);
+
+    let stop: (() => void) | undefined;
+    expect(() => {
+      stop = startNowPlayingPublishing(
+        { client: createClient(), hubUrl: "http://hub.example:8888" },
+        subscribe,
+        createSocket,
+      );
+    }).not.toThrow();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1_000);
+    expect(createSocket).toHaveBeenCalledTimes(2);
+
+    stop?.();
+  });
+
+  it("送信が例外を投げてもmediaInfoハンドラが例外を出さない", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const harness = createHarness();
+    harness.latest().open();
+    harness.latest().send = () => {
+      throw new Error("send failed");
+    };
+
+    expect(() => harness.emit(mediaInfo())).not.toThrow();
+    expect(error).toHaveBeenCalledTimes(1);
+
+    harness.stop();
+  });
+
+  it("送信に失敗した値は再接続時の再送対象に残る", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const harness = createHarness();
+    harness.latest().open();
+    const message = mediaInfo();
+    harness.latest().send = () => {
+      throw new Error("send failed");
+    };
+
+    harness.emit(message);
+    harness.latest().serverClose();
+    vi.advanceTimersByTime(1_000);
+    const reconnected = harness.latest();
+    reconnected.open();
+
+    expect(reconnected.sent).toEqual([JSON.stringify(message)]);
+    expect(error).toHaveBeenCalledTimes(1);
+
+    harness.stop();
+  });
+
+  it("接続時の再送が例外を投げてもonopenが例外を出さない", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const harness = createHarness();
+
+    harness.emit(mediaInfo());
+    harness.latest().send = () => {
+      throw new Error("send failed");
+    };
+
+    expect(() => harness.latest().open()).not.toThrow();
+    expect(error).toHaveBeenCalledTimes(1);
+
+    harness.stop();
+  });
 });

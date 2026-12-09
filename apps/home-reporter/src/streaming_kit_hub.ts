@@ -65,6 +65,14 @@ const subscribeToHubMessages = (
     }
     if (isMediaInfoMessage(message)) {
       handlers.onMediaInfo?.(message);
+      return;
+    }
+    if (
+      typeof message === "object" &&
+      message !== null &&
+      (message as Record<string, unknown>).type === "mediaInfo"
+    ) {
+      console.warn("invalid mediaInfo message received");
     }
   };
   const handleConnectError = (error: Error): void => {

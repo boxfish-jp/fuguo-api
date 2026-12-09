@@ -59,6 +59,7 @@ export class NowPlaying extends DurableObject<Bindings> {
     }
     if (pathname === NOW_PLAYING_WS_PATH) {
       const { client, server } = acceptSocket(this.ctx, VIEWER_TAG);
+      // snapshot 送信と publish の直列化は Durable Object の input gate に依存する
       await this._core.sendLatest(server);
       return new Response(null, { status: 101, webSocket: client });
     }

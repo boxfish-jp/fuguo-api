@@ -6,8 +6,8 @@ import {
 } from "@fuguo-api/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
-import { verifyHomeReporterSignature } from "../home_reporter_auth";
 import { SERVER_STATUS_KEY, STREAMING_URL_KEYS } from "../kv_keys";
+import { verifyHomeReporterSignature } from "../verify_home_reporter_signature";
 
 const MAX_AGE_SECONDS = 300;
 const DEFAULT_TTL_SECONDS = 600;
@@ -116,7 +116,7 @@ const hasWhitespaceOrControl = (value: string): boolean =>
     return code <= 0x20 || code === 0x7f || /\s/u.test(char);
   });
 
-const isStreamingUrl = (value: unknown): value is string | null => {
+const isStreamingUrlOrNull = (value: unknown): value is string | null => {
   if (value === null) {
     return true;
   }
@@ -180,7 +180,7 @@ homeReporterRoutes.post(STREAMING_URLS_PATH, async (c) => {
   if (
     body === null ||
     !isStreamingSite(body.site) ||
-    !isStreamingUrl(body.url)
+    !isStreamingUrlOrNull(body.url)
   ) {
     return c.text("invalid body", 400);
   }

@@ -1,6 +1,6 @@
 # fuguo-api
 
-ふぐおに関する情報を返す公開 API と、その API が参照する宅内サーバーの生存記録と配信 URL を管理するリポジトリです。公開 API は Cloudflare Workers で動き、宅内サーバーは streamingkit の hub から配信情報を購読します。配信 URL は変化のたびに、生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに、Worker の書き込みエンドポイント経由で Cloudflare KV に記録します（認証は Ed25519 署名）。公開 API はこの値を参照します。
+ふぐおに関する情報を返す公開 API と、その API が参照する宅内サーバーの生存記録と配信 URL を管理するリポジトリです。公開 API は Cloudflare Workers で動き、宅内サーバーは streamingkit の hub から配信情報を購読します。配信 URL は変化のたびに、生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに、Worker の書き込みエンドポイント経由で Cloudflare KV に記録します（認証は Ed25519 署名）。公開 API はこの値を参照し、再生中のメディア情報（now_playing）は WebSocket でも公開配信します。
 
 ## 動作環境
 
@@ -39,9 +39,9 @@
    openssl pkey -in ~/.config/home-reporter/home-reporter.key -pubout -outform DER | base64
    ```
 
-   最後のコマンドの出力（SPKI DER の base64）を、`apps/api/wrangler.toml` の `[vars]` と `[env.staging.vars]` の両方の `HOME_REPORTER_PUBLIC_KEY` に設定します。公開鍵は秘密ではないのでリポジトリにコミットして構いません。秘密鍵の置き場所を既定パス以外にする場合は、生成先をそのパスに変え、手順 6 で `HOME_REPORTER_PRIVATE_KEY_PATH` を設定してください。staging へは CI の `dev` への push か `wrangler deploy --env staging` で反映されます。それまでは staging の書き込みは公開鍵未設定のためすべて 401 になります。
+   最後のコマンドの出力（SPKI DER の base64）を、`apps/api/wrangler.toml` の `[vars]` と `[env.staging.vars]` の両方の `HOME_REPORTER_PUBLIC_KEY` に設定します。公開鍵は秘密ではないのでリポジトリにコミットして構いません。秘密鍵の置き場所を既定パス以外にする場合は、生成先をそのパスに変え、手順 6 で `HOME_REPORTER_PRIVATE_KEY_PATH` を設定してください。staging へは CI の `dev` への push か `wrangler deploy --env staging` で反映されます。それまでは staging の書き込みは公開鍵未設定のためすべて 401 になります。設定したら必ずコミットして push してください。CI は main への push でリポジトリの `wrangler.toml` から再デプロイするため、コミットしていないと次回の CI デプロイで公開鍵が未設定に戻り、すべての書き込みと上り接続が 401 になります。
 
-5. API をデプロイします。手順 4 で設定した公開鍵はこのときに反映されます。
+5. API をデプロイします。手順 4 で設定した公開鍵はこのときに反映されます（リポジトリにコミットした設定でデプロイしてください）。
 
    ```sh
    pnpm --filter @fuguo-api/api deploy
@@ -75,7 +75,7 @@ home-reporter は streamingkit の hub へ接続します。
 - 配信 URL は `streaming_info` を受けるたびに前回の送信値と照合し、変わっていれば記録します。
 - 生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに記録します。
 
-書き込みは KV へ直接ではなく、Ed25519 署名付きの POST で Worker の書き込みエンドポイント（`POST /api/server_status`、`POST /api/streaming_urls`）を呼び、Worker が KV binding で書きます。署名の時刻許容範囲は書き込みが 300 秒、now_playing 上り接続が 60 秒です。宅内サーバーの時計を NTP 等で同期しておいてください。
+書き込みは KV へ直接ではなく、Ed25519 署名付きの POST で Worker の書き込みエンドポイント（`POST /api/server_status`、`POST /api/streaming_urls`）を呼び、Worker が KV binding で書きます。署名の時刻許容範囲は書き込みが 300 秒、now_playing 上り接続が 60 秒です。宅内サーバーの時計を NTP 等で同期しておいてください。POST の本文は 16KB までで、超過は 413、認証失敗は 401、不正な本文は 400、成功は 204 を返します。KV への書き込みに失敗した場合は 500 を返します。署名ペイロードは method・path・timestamp・body の SHA-256 hex を改行区切りで連結したもので、書式は `packages/shared/src/home_reporter_auth.ts` にあります。公開鍵を差し替えても接続中の上り WebSocket は切断されないため、鍵の失効を急ぐ場合は接続を切る手段を別途用意してください。
 
 ## now_playing メディア情報の配信
 
@@ -102,6 +102,8 @@ npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/now_playing/ws
 - 以降は値が変わったときだけ届きます。
 - テキストの `ping` を送るとテキストの `pong` が返ります。WebSocket の制御フレームではありません。
 - home-reporter は切断されると指数バックオフ（1 → 2 → 4 → 8 → 16 → 30 秒）で再接続します。
+- hub が切断されている間も、最後に受信したメディア情報を保持し続け、接続してきたクライアントへ snapshot として配ります。値を合成したり消去したりはせず、hub の再接続後に届く次の `mediaInfo` で更新されます。配信 URL は hub 切断時に null へ落とされますが、now_playing の扱いはそれとは異なります。
+- 上りメッセージは最大 65,536 文字までです。必須フィールド以外の追加フィールドが含まれていても、そのまま保存・転送されます。
 
 ## Nix での起動
 
@@ -189,7 +191,7 @@ home-manager switch --flake .#<name>
 
 ## API
 
-API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket のエンドポイント（`/api/now_playing/ws`, `/api/now_playing/upstream`）は OpenAPI に含まれないため、[now_playing メディア情報の配信](#now_playing-メディア情報の配信)を参照してください。
+API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket のエンドポイント（`/api/now_playing/ws`, `/api/now_playing/upstream`）は OpenAPI に含まれないため、[now_playing メディア情報の配信](#now_playing-メディア情報の配信)を参照してください。署名付き POST（`/api/server_status`・`/api/streaming_urls` への POST）も OpenAPI には含まれません。
 
 ## CI/CD
 
@@ -217,7 +219,7 @@ nix run .#test
 
 environment secret を `production` / `staging` で分ける場合、staging の `CLOUDFLARE_ACCOUNT_ID` は production と同じアカウントを指してください。KV namespace はアカウント単位で、staging Worker は本番 KV を bind するためです。
 
-staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照します。専用の namespace は作りません。staging 用 home-reporter の書き込みも staging Worker 経由で本番 namespace に入るため、本番のデータをそのまま参照できます。
+staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照します。専用の namespace は作りません。staging 用 home-reporter の書き込みも staging Worker 経由で本番 namespace に入るため、本番のデータをそのまま参照できます。ただし now_playing の最新値（DO storage）は本番と staging で別物です。
 
 ただし staging の binding は本番 KV を指すため、CLI やダッシュボードからの書き込み操作は本番データを変更します。例えば `pnpm --filter @fuguo-api/api exec wrangler kv key put --env staging --binding HOME_REPORTER_KV <KEY> <VALUE>` は staging の設定で本番 KV に書き込みます。配信 URL や生存記録を書き換えるテストも同様です。
 

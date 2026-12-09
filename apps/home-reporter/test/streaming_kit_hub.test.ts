@@ -301,6 +301,7 @@ describe("subscribeToMediaInfo", () => {
       { ...validMediaMessage, playbackStatus: "Buffering" },
     ],
   ])("%sメッセージをコールバックに渡さない", (_name, invalidMessage) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const onMediaInfo = vi.fn();
     const unsubscribe = subscribeToMediaInfo(
       "http://hub.example:8888",
@@ -311,6 +312,24 @@ describe("subscribeToMediaInfo", () => {
     handleMessage?.(invalidMessage);
 
     expect(onMediaInfo).not.toHaveBeenCalled();
+
+    unsubscribe();
+  });
+
+  it("不正なmediaInfoはコールバックに渡さずconsole.warnを出す", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const onMediaInfo = vi.fn();
+    const unsubscribe = subscribeToMediaInfo(
+      "http://hub.example:8888",
+      onMediaInfo,
+    );
+    const handleMessage = mocks.handlers.get("message");
+
+    handleMessage?.({ ...validMediaMessage, title: 1 });
+
+    expect(onMediaInfo).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("invalid mediaInfo message received");
 
     unsubscribe();
   });

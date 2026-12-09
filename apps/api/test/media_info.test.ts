@@ -1,6 +1,9 @@
 import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
 import { describe, expect, it } from "vitest";
-import { canonicalMediaInfo, isSameMediaInfo } from "../src/media_info";
+import {
+  canonicalMediaInfoString,
+  isSameMediaInfo,
+} from "../src/canonical_media_info";
 
 const validMessage: MediaInfoMessage = {
   type: "mediaInfo",
@@ -55,7 +58,7 @@ describe("isMediaInfoMessage", () => {
   });
 });
 
-describe("canonicalMediaInfo", () => {
+describe("canonicalMediaInfoString", () => {
   it("キーの順序が違っても同じ文字列を返す", () => {
     const reordered = {
       playbackStatus: validMessage.playbackStatus,
@@ -71,8 +74,8 @@ describe("canonicalMediaInfo", () => {
       type: validMessage.type,
     };
 
-    expect(canonicalMediaInfo(reordered)).toBe(
-      canonicalMediaInfo(validMessage),
+    expect(canonicalMediaInfoString(reordered)).toBe(
+      canonicalMediaInfoString(validMessage),
     );
   });
 });

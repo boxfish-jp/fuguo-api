@@ -24,6 +24,21 @@ const mediaInfo = (progress = 123): string =>
     playbackStatus: "Playing",
   });
 
+const mediaInfoOfLength = (length: number): string => {
+  const parsed = JSON.parse(mediaInfo()) as Record<string, unknown>;
+  const empty = JSON.stringify({ ...parsed, title: "" });
+  return JSON.stringify({
+    ...parsed,
+    title: "x".repeat(length - empty.length),
+  });
+};
+
+const mediaInfoWithExtras = (): string =>
+  JSON.stringify({
+    ...(JSON.parse(mediaInfo()) as Record<string, unknown>),
+    extraField: "x",
+  });
+
 const createStorage = (initial?: string) => {
   const values = new Map<string, string>();
   if (initial !== undefined) {
@@ -50,16 +65,23 @@ const createCore = (
 ): NowPlayingCore => new NowPlayingCore(storage, getViewers);
 
 describe("NowPlayingCore.sendLatest", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("保存値が無ければ送らない", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { storage } = createStorage();
     const { viewer, send } = createViewer();
 
     await createCore(storage).sendLatest(viewer);
 
     expect(send).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("保存値があればそのまま送る", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const raw = mediaInfo();
     const { storage } = createStorage(raw);
     const { viewer, send } = createViewer();
@@ -67,6 +89,63 @@ describe("NowPlayingCore.sendLatest", () => {
     await createCore(storage).sendLatest(viewer);
 
     expect(send).toHaveBeenCalledWith(raw);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("不正な保存値なら送らない", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { storage } = createStorage("{broken");
+    const { viewer, send } = createViewer();
+
+    await createCore(storage).sendLatest(viewer);
+
+    expect(send).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "stored mediaInfo is invalid; skipping snapshot",
+    );
+  });
+
+  it("追加フィールドを含む保存値もそのまま送る", async () => {
+    const raw = mediaInfoWithExtras();
+    const { storage } = createStorage(raw);
+    const { viewer, send } = createViewer();
+
+    await createCore(storage).sendLatest(viewer);
+
+    expect(send).toHaveBeenCalledWith(raw);
+  });
+
+  it("storageのgetが例外を投げてもresolveする", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const storage: NowPlayingStorage = {
+      get: () => Promise.reject(new Error("storage down")),
+      put: () => Promise.resolve(),
+    };
+    const { viewer, send } = createViewer();
+
+    await expect(
+      createCore(storage).sendLatest(viewer),
+    ).resolves.toBeUndefined();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("socketのsendが例外を投げてもresolveする", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { storage } = createStorage(mediaInfo());
+    const broken: MediaSocket = {
+      send: () => {
+        throw new Error("closed");
+      },
+    };
+
+    await expect(
+      createCore(storage).sendLatest(broken),
+    ).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -83,6 +162,41 @@ describe("NowPlayingCore.publish", () => {
 
     expect(put).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("ちょうど65536文字のメッセージは保存して配信する", async () => {
+    const raw = mediaInfoOfLength(65536);
+    expect(raw.length).toBe(65536);
+    const { storage, put } = createStorage();
+    const { viewer, send } = createViewer();
+
+    await createCore(storage, () => [viewer]).publish(raw);
+
+    expect(put).toHaveBeenCalledWith(MEDIA_KEY, raw);
+    expect(send).toHaveBeenCalledWith(raw);
+  });
+
+  it("65537文字のメッセージは保存も配信もしない", async () => {
+    const raw = mediaInfoOfLength(65537);
+    expect(raw.length).toBe(65537);
+    const { storage, put } = createStorage();
+    const { viewer, send } = createViewer();
+
+    await createCore(storage, () => [viewer]).publish(raw);
+
+    expect(put).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("追加フィールドを含むメッセージもそのまま保存して配信する", async () => {
+    const raw = mediaInfoWithExtras();
+    const { storage, put } = createStorage();
+    const { viewer, send } = createViewer();
+
+    await createCore(storage, () => [viewer]).publish(raw);
+
+    expect(put).toHaveBeenCalledWith(MEDIA_KEY, raw);
+    expect(send).toHaveBeenCalledWith(raw);
   });
 
   it("保存値が無ければ保存して全viewerへ配信する", async () => {

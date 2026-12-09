@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifyHomeReporterSignature } from "../src/home_reporter_auth";
+import { verifyHomeReporterSignature } from "../src/verify_home_reporter_signature";
 import {
   createEd25519KeyPair,
   signHomeReporterRequest,

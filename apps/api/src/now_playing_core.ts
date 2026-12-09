@@ -1,7 +1,9 @@
 import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
-import { isSameMediaInfo } from "./media_info";
+import { isSameMediaInfo } from "./canonical_media_info";
 
 export const MEDIA_KEY = "media";
+
+export const MAX_MEDIA_INFO_LENGTH_CHARS = 65536;
 
 export const AUTO_RESPONSE_REQUEST = "ping";
 export const AUTO_RESPONSE_RESPONSE = "pong";
@@ -60,13 +62,25 @@ export class NowPlayingCore {
   }
 
   async sendLatest(socket: MediaSocket): Promise<void> {
-    const media = await this._storage.get(MEDIA_KEY);
-    if (media !== undefined) {
+    try {
+      const media = await this._storage.get(MEDIA_KEY);
+      if (media === undefined) {
+        return;
+      }
+      if (parseMediaInfo(media) === null) {
+        console.warn("stored mediaInfo is invalid; skipping snapshot");
+        return;
+      }
       socket.send(media);
+    } catch (error) {
+      console.error(error);
     }
   }
 
   async publish(raw: string): Promise<void> {
+    if (raw.length > MAX_MEDIA_INFO_LENGTH_CHARS) {
+      return;
+    }
     const next = parseMediaInfo(raw);
     if (next === null) {
       return;

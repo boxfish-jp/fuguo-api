@@ -159,7 +159,7 @@ describe("startStreamingUrlsRecording", () => {
     harness.stop();
   });
 
-  it("POSTに失敗したらconsole.errorを出し同じ値で再試行する", async () => {
+  it("POSTに失敗したらconsole.errorを出し、次の配信情報で同じ値を再送する", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const post = vi
       .fn<HomeReporterClient["post"]>()

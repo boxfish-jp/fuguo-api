@@ -63,10 +63,17 @@ export const startNowPlayingPublishing = (
     if (stopped) {
       return;
     }
-    const ws = createSocket(
-      nowPlayingUpstreamUrl(config.client.apiBaseUrl),
-      config.client.signedHeaders("GET", NOW_PLAYING_UPSTREAM_PATH, ""),
-    );
+    let ws: WebSocket;
+    try {
+      ws = createSocket(
+        nowPlayingUpstreamUrl(config.client.apiBaseUrl),
+        config.client.signedHeaders("GET", NOW_PLAYING_UPSTREAM_PATH, ""),
+      );
+    } catch (error) {
+      console.error(error);
+      scheduleReconnect();
+      return;
+    }
     socket = ws;
     ws.onopen = () => {
       if (stopped) {
@@ -74,7 +81,11 @@ export const startNowPlayingPublishing = (
       }
       reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
       if (latest !== null) {
-        ws.send(JSON.stringify(latest));
+        try {
+          ws.send(JSON.stringify(latest));
+        } catch (error) {
+          console.error(error);
+        }
       }
     };
     ws.onclose = () => {
@@ -94,7 +105,11 @@ export const startNowPlayingPublishing = (
     }
     latest = message;
     if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify(message));
+      try {
+        socket.send(JSON.stringify(message));
+      } catch (error) {
+        console.error(error);
+      }
     }
   };
 

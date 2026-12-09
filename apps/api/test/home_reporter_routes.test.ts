@@ -110,6 +110,21 @@ describe("POST /api/server_status", () => {
     expect(options).toEqual({ expirationTtl: 120 });
   });
 
+  it("KVへの書き込みが例外を投げたら500を返す（Honoのデフォルトエラーハンドリング）", async () => {
+    const keyPair = createEd25519KeyPair();
+    const { env, put } = createEnv(keyPair.publicKeyBase64);
+    put.mockRejectedValue(new Error("kv down"));
+    const bodyText = JSON.stringify({ ttlSeconds: 600 });
+
+    const response = await app.request(
+      "/api/server_status",
+      signedPost(keyPair.privateKey, "/api/server_status", bodyText),
+      env,
+    );
+
+    expect(response.status).toBe(500);
+  });
+
   it("ttlSeconds省略時は600で書く", async () => {
     const keyPair = createEd25519KeyPair();
     const { env, put } = createEnv(keyPair.publicKeyBase64);
@@ -214,6 +229,24 @@ describe("POST /api/server_status", () => {
 describe("POST /api/streaming_urls", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("KVへの書き込みが例外を投げたら500を返す（Honoのデフォルトエラーハンドリング）", async () => {
+    const keyPair = createEd25519KeyPair();
+    const { env, put } = createEnv(keyPair.publicKeyBase64);
+    put.mockRejectedValue(new Error("kv down"));
+    const bodyText = JSON.stringify({
+      site: "niconico",
+      url: "https://live.nicovideo.jp/watch/lv1",
+    });
+
+    const response = await app.request(
+      "/api/streaming_urls",
+      signedPost(keyPair.privateKey, "/api/streaming_urls", bodyText),
+      env,
+    );
+
+    expect(response.status).toBe(500);
   });
 
   it("署名が無ければ401を返し書かない", async () => {

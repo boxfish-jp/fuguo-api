@@ -13,7 +13,7 @@ const sortValue = (value: unknown): unknown => {
   return Object.fromEntries(entries);
 };
 
-export const canonicalMediaInfo = (message: MediaInfoMessage): string =>
+export const canonicalMediaInfoString = (message: MediaInfoMessage): string =>
   JSON.stringify(sortValue(message));
 
 export const isSameMediaInfo = (
@@ -21,4 +21,4 @@ export const isSameMediaInfo = (
   next: MediaInfoMessage,
 ): boolean =>
   previous !== null &&
-  canonicalMediaInfo(previous) === canonicalMediaInfo(next);
+  canonicalMediaInfoString(previous) === canonicalMediaInfoString(next);
