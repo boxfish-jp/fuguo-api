@@ -1,3 +1,4 @@
+import type { MediaInfoMessage } from "@fuguo-api/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import type { HomeReporterClient } from "../src/home_reporter_client";
@@ -6,10 +7,7 @@ import {
   nowPlayingUpstreamUrl,
   startNowPlayingPublishing,
 } from "../src/now_playing_publisher";
-import type {
-  MediaInfoMessage,
-  SubscribeToMediaInfo,
-} from "../src/streaming_kit_hub";
+import type { SubscribeToMediaInfo } from "../src/streaming_kit_hub";
 
 const signedHeaders = {
   "X-Home-Timestamp": "1800000000",

@@ -1,3 +1,4 @@
+import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
 import { io } from "socket.io-client";
 import customParser from "socket.io-msgpack-parser";
 
@@ -11,24 +12,6 @@ export type StreamingInfoMessage = {
   isStreaming: boolean;
   wasStreaming: boolean;
   streamId?: string;
-};
-
-export type MediaKind = "anime" | "music";
-
-export type MediaPlaybackStatus = "Playing" | "Paused" | "Stopped";
-
-export type MediaInfoMessage = {
-  type: "mediaInfo";
-  kind: MediaKind;
-  title: string;
-  episode: string;
-  progress: number;
-  duration: number;
-  artist: string;
-  album: string;
-  artworkUrl: string;
-  uri: string;
-  playbackStatus: MediaPlaybackStatus;
 };
 
 export type SubscribeToStreamingInfo = (
@@ -49,17 +32,6 @@ type HubMessageHandlers = {
   onDisconnect?: () => void;
 };
 
-const isString = (value: unknown): value is string => typeof value === "string";
-
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-
-const isMediaKind = (value: unknown): value is MediaKind =>
-  value === "anime" || value === "music";
-
-const isPlaybackStatus = (value: unknown): value is MediaPlaybackStatus =>
-  value === "Playing" || value === "Paused" || value === "Stopped";
-
 export const isStreamingInfoMessage = (
   value: unknown,
 ): value is StreamingInfoMessage => {
@@ -73,28 +45,6 @@ export const isStreamingInfoMessage = (
     typeof message.isStreaming === "boolean" &&
     typeof message.wasStreaming === "boolean" &&
     (message.streamId === undefined || typeof message.streamId === "string")
-  );
-};
-
-export const isMediaInfoMessage = (
-  value: unknown,
-): value is MediaInfoMessage => {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const message = value as Record<string, unknown>;
-  return (
-    message.type === "mediaInfo" &&
-    isMediaKind(message.kind) &&
-    isString(message.title) &&
-    isString(message.episode) &&
-    isFiniteNumber(message.progress) &&
-    isFiniteNumber(message.duration) &&
-    isString(message.artist) &&
-    isString(message.album) &&
-    isString(message.artworkUrl) &&
-    isString(message.uri) &&
-    isPlaybackStatus(message.playbackStatus)
   );
 };
 

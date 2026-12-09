@@ -1,3 +1,9 @@
+import {
+  HOME_REPORTER_SIGNATURE_HEADER,
+  HOME_REPORTER_TIMESTAMP_HEADER,
+  SERVER_STATUS_PATH,
+  STREAMING_URLS_PATH,
+} from "@fuguo-api/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { verifyHomeReporterSignature } from "../home_reporter_auth";
@@ -9,8 +15,6 @@ const MIN_TTL_SECONDS = 60;
 const MAX_TTL_SECONDS = 2_147_483_647;
 const MAX_URL_LENGTH = 2048;
 const MAX_BODY_BYTES = 16 * 1024;
-const SERVER_STATUS_PATH = "/api/server_status";
-const STREAMING_URLS_PATH = "/api/streaming_urls";
 
 export const homeReporterRoutes = new Hono<AppEnv>();
 
@@ -93,8 +97,8 @@ const verifySignedRequest = async (
     method: c.req.method,
     path,
     bodyText,
-    timestamp: c.req.header("X-Home-Timestamp"),
-    signature: c.req.header("X-Home-Signature"),
+    timestamp: c.req.header(HOME_REPORTER_TIMESTAMP_HEADER),
+    signature: c.req.header(HOME_REPORTER_SIGNATURE_HEADER),
     publicKeyBase64: c.env.HOME_REPORTER_PUBLIC_KEY,
     maxAgeSeconds: MAX_AGE_SECONDS,
   });

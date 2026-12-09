@@ -1,7 +1,6 @@
 import customParser from "socket.io-msgpack-parser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  isMediaInfoMessage,
   isStreamingInfoMessage,
   readStreamingKitHubUrl,
   subscribeToMediaInfo,
@@ -233,48 +232,6 @@ describe("subscribeToStreamingInfo", () => {
       mocks.socket.disconnect.mock.invocationCallOrder[0] ?? 0,
     );
     expect(mocks.socket.disconnect).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("isMediaInfoMessage", () => {
-  it("全フィールドが正しいメッセージを通す", () => {
-    expect(isMediaInfoMessage(validMediaMessage)).toBe(true);
-  });
-
-  it("musicのメッセージを通す", () => {
-    expect(
-      isMediaInfoMessage({
-        ...validMediaMessage,
-        kind: "music",
-        artist: "アーティスト",
-        album: "アルバム",
-      }),
-    ).toBe(true);
-  });
-
-  it.each([
-    ["null", null],
-    ["配列", []],
-    ["typeが違う", { ...validMediaMessage, type: "other" }],
-    ["kindが違う", { ...validMediaMessage, kind: "movie" }],
-    ["titleが文字列でない", { ...validMediaMessage, title: 1 }],
-    ["episodeが欠落", { ...validMediaMessage, episode: undefined }],
-    ["progressが数値でない", { ...validMediaMessage, progress: "123" }],
-    ["progressがNaN", { ...validMediaMessage, progress: Number.NaN }],
-    [
-      "durationが無限大",
-      { ...validMediaMessage, duration: Number.POSITIVE_INFINITY },
-    ],
-    ["artistが文字列でない", { ...validMediaMessage, artist: null }],
-    ["albumが文字列でない", { ...validMediaMessage, album: 1 }],
-    ["artworkUrlが文字列でない", { ...validMediaMessage, artworkUrl: false }],
-    ["uriが文字列でない", { ...validMediaMessage, uri: 1 }],
-    [
-      "playbackStatusが違う",
-      { ...validMediaMessage, playbackStatus: "Buffering" },
-    ],
-  ])("%sメッセージを弾く", (_name, value) => {
-    expect(isMediaInfoMessage(value)).toBe(false);
   });
 });
 

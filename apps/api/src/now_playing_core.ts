@@ -1,8 +1,5 @@
-import {
-  isMediaInfoMessage,
-  isSameMediaInfo,
-  type MediaInfoMessage,
-} from "./media_info";
+import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
+import { isSameMediaInfo } from "./media_info";
 
 export const MEDIA_KEY = "media";
 
@@ -50,38 +47,44 @@ export const configureAutoResponse = (ctx: AutoResponseContext): void => {
   ctx.setWebSocketAutoResponse(AUTO_RESPONSE_REQUEST, AUTO_RESPONSE_RESPONSE);
 };
 
-export const sendLatestMedia = async (
-  storage: NowPlayingStorage,
-  socket: MediaSocket,
-): Promise<void> => {
-  const media = await storage.get(MEDIA_KEY);
-  if (media !== undefined) {
-    socket.send(media);
-  }
-};
+export class NowPlayingCore {
+  private readonly _storage: NowPlayingStorage;
+  private readonly _getViewers: () => Iterable<MediaSocket>;
 
-export const publishMediaInfo = async (
-  raw: string,
-  storage: NowPlayingStorage,
-  getViewers: () => Iterable<MediaSocket>,
-): Promise<void> => {
-  const next = parseMediaInfo(raw);
-  if (next === null) {
-    return;
+  constructor(
+    storage: NowPlayingStorage,
+    getViewers: () => Iterable<MediaSocket>,
+  ) {
+    this._storage = storage;
+    this._getViewers = getViewers;
   }
-  const previous = parseMediaInfo(await storage.get(MEDIA_KEY));
-  if (isSameMediaInfo(previous, next)) {
-    return;
-  }
-  await storage.put(MEDIA_KEY, raw);
-  for (const viewer of getViewers()) {
-    try {
-      viewer.send(raw);
-    } catch (error) {
-      console.error(error);
+
+  async sendLatest(socket: MediaSocket): Promise<void> {
+    const media = await this._storage.get(MEDIA_KEY);
+    if (media !== undefined) {
+      socket.send(media);
     }
   }
-};
+
+  async publish(raw: string): Promise<void> {
+    const next = parseMediaInfo(raw);
+    if (next === null) {
+      return;
+    }
+    const previous = parseMediaInfo(await this._storage.get(MEDIA_KEY));
+    if (isSameMediaInfo(previous, next)) {
+      return;
+    }
+    await this._storage.put(MEDIA_KEY, raw);
+    for (const viewer of this._getViewers()) {
+      try {
+        viewer.send(raw);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  }
+}
 
 export const closeSocket = (
   ws: ClosableSocket,

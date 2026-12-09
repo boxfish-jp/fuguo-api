@@ -1,3 +1,5 @@
+import { formatHomeReporterSignedPayload } from "@fuguo-api/shared";
+
 export type VerifyHomeReporterSignatureInput = {
   method: string;
   path: string;
@@ -20,7 +22,7 @@ const decodeBase64 = (value: string): Uint8Array | null => {
 const toHex = (bytes: Uint8Array): string =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export const homeReporterSignedPayload = async (
+const homeReporterSignedPayload = async (
   method: string,
   path: string,
   timestamp: string,
@@ -30,7 +32,12 @@ export const homeReporterSignedPayload = async (
     "SHA-256",
     new TextEncoder().encode(bodyText),
   );
-  return `${method}\n${path}\n${timestamp}\n${toHex(new Uint8Array(digest))}`;
+  return formatHomeReporterSignedPayload(
+    method,
+    path,
+    timestamp,
+    toHex(new Uint8Array(digest)),
+  );
 };
 
 export const verifyHomeReporterSignature = async (

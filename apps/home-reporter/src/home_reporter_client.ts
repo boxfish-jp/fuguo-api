@@ -7,6 +7,11 @@ import {
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+  formatHomeReporterSignedPayload,
+  HOME_REPORTER_SIGNATURE_HEADER,
+  HOME_REPORTER_TIMESTAMP_HEADER,
+} from "@fuguo-api/shared";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -30,13 +35,6 @@ export type HomeReporterClient = {
 
 const sha256Hex = (bodyText: string): string =>
   createHash("sha256").update(bodyText).digest("hex");
-
-export const homeReporterSignedPayload = (
-  method: string,
-  path: string,
-  timestamp: string,
-  bodyText: string,
-): string => `${method}\n${path}\n${timestamp}\n${sha256Hex(bodyText)}`;
 
 const parseApiBaseUrl = (value: string): string => {
   let url: URL;
@@ -115,16 +113,16 @@ export const createHomeReporterClient = (
     bodyText: string,
   ): Record<string, string> => {
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const payload = homeReporterSignedPayload(
+    const payload = formatHomeReporterSignedPayload(
       method,
       path,
       timestamp,
-      bodyText,
+      sha256Hex(bodyText),
     );
     const signature = sign(null, Buffer.from(payload), config.privateKey);
     return {
-      "X-Home-Timestamp": timestamp,
-      "X-Home-Signature": signature.toString("base64"),
+      [HOME_REPORTER_TIMESTAMP_HEADER]: timestamp,
+      [HOME_REPORTER_SIGNATURE_HEADER]: signature.toString("base64"),
     };
   };
 

@@ -1,3 +1,4 @@
+import { SERVER_STATUS_PATH } from "@fuguo-api/shared";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../env";
 import { SERVER_STATUS_KEY } from "../kv_keys";
@@ -5,7 +6,7 @@ import { ServerStatusSchema } from "../schemas/server_status_schema";
 
 const route = createRoute({
   method: "get",
-  path: "/api/server_status",
+  path: SERVER_STATUS_PATH,
   tags: ["ServerStatus"],
   summary: "宅内サーバーが稼働しているかを返す",
   description:

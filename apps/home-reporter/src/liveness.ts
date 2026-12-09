@@ -1,3 +1,4 @@
+import { SERVER_STATUS_PATH } from "@fuguo-api/shared";
 import type { HomeReporterClient } from "./home_reporter_client";
 
 const DEFAULT_INTERVAL_MS = 300_000;
@@ -79,7 +80,7 @@ export const startLivenessRecording = (
       return;
     }
     void (async (): Promise<void> => {
-      await config.client.post("/api/server_status", {
+      await config.client.post(SERVER_STATUS_PATH, {
         ttlSeconds: config.ttlSeconds,
       });
     })()

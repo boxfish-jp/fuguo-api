@@ -15,7 +15,10 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = ../.;
 
-  pnpmWorkspaces = [ "@fuguo-api/home-reporter" ];
+  pnpmWorkspaces = [
+    "@fuguo-api/home-reporter"
+    "@fuguo-api/shared"
+  ];
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs)

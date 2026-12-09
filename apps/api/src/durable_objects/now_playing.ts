@@ -1,17 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
+import {
+  NOW_PLAYING_UPSTREAM_PATH,
+  NOW_PLAYING_WS_PATH,
+} from "@fuguo-api/shared";
 import type { Bindings } from "../env";
 import {
   closeSocket,
   configureAutoResponse,
-  type NowPlayingStorage,
-  publishMediaInfo,
-  sendLatestMedia,
+  NowPlayingCore,
 } from "../now_playing_core";
 
 const UPSTREAM_TAG = "upstream";
 const VIEWER_TAG = "viewer";
-const UPSTREAM_PATH = "/api/now_playing/upstream";
-const VIEWER_PATH = "/api/now_playing/ws";
 
 type AcceptedSocket = {
   client: WebSocket;
@@ -29,15 +29,17 @@ const isUpstream = (ctx: DurableObjectState, ws: WebSocket): boolean =>
   ctx.getTags(ws).includes(UPSTREAM_TAG);
 
 export class NowPlaying extends DurableObject<Bindings> {
-  private get _storage(): NowPlayingStorage {
-    return {
-      get: (key) => this.ctx.storage.get<string>(key),
-      put: (key, value) => this.ctx.storage.put(key, value),
-    };
-  }
+  private readonly _core: NowPlayingCore;
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
+    this._core = new NowPlayingCore(
+      {
+        get: (key) => ctx.storage.get<string>(key),
+        put: (key, value) => ctx.storage.put(key, value),
+      },
+      () => ctx.getWebSockets(VIEWER_TAG),
+    );
     configureAutoResponse({
       setWebSocketAutoResponse: (request, response) =>
         ctx.setWebSocketAutoResponse(
@@ -51,13 +53,13 @@ export class NowPlaying extends DurableObject<Bindings> {
       return new Response("expected websocket", { status: 426 });
     }
     const { pathname } = new URL(request.url);
-    if (pathname === UPSTREAM_PATH) {
+    if (pathname === NOW_PLAYING_UPSTREAM_PATH) {
       const { client } = acceptSocket(this.ctx, UPSTREAM_TAG);
       return new Response(null, { status: 101, webSocket: client });
     }
-    if (pathname === VIEWER_PATH) {
+    if (pathname === NOW_PLAYING_WS_PATH) {
       const { client, server } = acceptSocket(this.ctx, VIEWER_TAG);
-      await sendLatestMedia(this._storage, server);
+      await this._core.sendLatest(server);
       return new Response(null, { status: 101, webSocket: client });
     }
     return new Response("not found", { status: 404 });
@@ -70,9 +72,7 @@ export class NowPlaying extends DurableObject<Bindings> {
     if (!isUpstream(this.ctx, ws) || typeof message !== "string") {
       return;
     }
-    await publishMediaInfo(message, this._storage, () =>
-      this.ctx.getWebSockets(VIEWER_TAG),
-    );
+    await this._core.publish(message);
   }
 
   webSocketClose(ws: WebSocket, code: number, reason: string): void {

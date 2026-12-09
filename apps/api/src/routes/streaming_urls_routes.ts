@@ -1,3 +1,4 @@
+import { STREAMING_URLS_PATH } from "@fuguo-api/shared";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../env";
 import { SERVER_STATUS_KEY, STREAMING_URL_KEYS } from "../kv_keys";
@@ -23,7 +24,7 @@ const parseStreamingUrl = (value: string | null): string | null => {
 
 const route = createRoute({
   method: "get",
-  path: "/api/streaming_urls",
+  path: STREAMING_URLS_PATH,
   tags: ["StreamingUrls"],
   summary: "配信中のサイト別URLを返す",
   description:

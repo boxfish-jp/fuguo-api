@@ -1,10 +1,6 @@
+import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
 import { describe, expect, it } from "vitest";
-import {
-  canonicalMediaInfo,
-  isMediaInfoMessage,
-  isSameMediaInfo,
-  type MediaInfoMessage,
-} from "../src/media_info";
+import { canonicalMediaInfo, isSameMediaInfo } from "../src/media_info";
 
 const validMessage: MediaInfoMessage = {
   type: "mediaInfo",

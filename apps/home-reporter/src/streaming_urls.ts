@@ -1,3 +1,4 @@
+import { STREAMING_URLS_PATH } from "@fuguo-api/shared";
 import type { HomeReporterClient } from "./home_reporter_client";
 import {
   readStreamingKitHubUrl,
@@ -54,7 +55,7 @@ export const startStreamingUrlsRecording = (
           return;
         }
         try {
-          await config.client.post("/api/streaming_urls", { site, url: next });
+          await config.client.post(STREAMING_URLS_PATH, { site, url: next });
           sentValues[site] = next;
         } catch (error) {
           console.error(error);

@@ -1,14 +1,16 @@
+import {
+  type MediaInfoMessage,
+  NOW_PLAYING_UPSTREAM_PATH,
+} from "@fuguo-api/shared";
 import WebSocket from "ws";
 import type { HomeReporterClient } from "./home_reporter_client";
 import {
-  type MediaInfoMessage,
   type SubscribeToMediaInfo,
   subscribeToMediaInfo,
 } from "./streaming_kit_hub";
 
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const UPSTREAM_PATH = "/api/now_playing/upstream";
 
 export type NowPlayingPublisherConfig = {
   client: HomeReporterClient;
@@ -24,7 +26,7 @@ const createNowPlayingSocket: CreateNowPlayingSocket = (url, headers) =>
   new WebSocket(url, { headers });
 
 export const nowPlayingUpstreamUrl = (apiBaseUrl: string): string => {
-  const url = new URL(UPSTREAM_PATH, apiBaseUrl);
+  const url = new URL(NOW_PLAYING_UPSTREAM_PATH, apiBaseUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 };
@@ -63,7 +65,7 @@ export const startNowPlayingPublishing = (
     }
     const ws = createSocket(
       nowPlayingUpstreamUrl(config.client.apiBaseUrl),
-      config.client.signedHeaders("GET", UPSTREAM_PATH, ""),
+      config.client.signedHeaders("GET", NOW_PLAYING_UPSTREAM_PATH, ""),
     );
     socket = ws;
     ws.onopen = () => {

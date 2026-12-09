@@ -92,7 +92,7 @@ home-reporter は hub の `mediaInfo` を WebSocket で API へ転送し、API �
 npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/now_playing/ws
 ```
 
-送受信するテキストは `mediaInfo` の JSON です。フィールドの定義は [apps/api/src/media_info.ts](apps/api/src/media_info.ts) を参照してください。
+送受信するテキストは `mediaInfo` の JSON です。フィールドの定義は [packages/shared/src/media_info.ts](packages/shared/src/media_info.ts) を参照してください。
 
 ```json
 {"type":"mediaInfo","kind":"anime","title":"...","episode":"3","progress":123,"duration":1440,"artist":"","album":"","artworkUrl":"","uri":"","playbackStatus":"Playing"}

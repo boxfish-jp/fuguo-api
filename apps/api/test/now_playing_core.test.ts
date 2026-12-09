@@ -5,9 +5,8 @@ import {
   isSendableCloseCode,
   MEDIA_KEY,
   type MediaSocket,
+  NowPlayingCore,
   type NowPlayingStorage,
-  publishMediaInfo,
-  sendLatestMedia,
 } from "../src/now_playing_core";
 
 const mediaInfo = (progress = 123): string =>
@@ -45,12 +44,17 @@ const createViewer = () => {
   return { viewer, send };
 };
 
-describe("sendLatestMedia", () => {
+const createCore = (
+  storage: NowPlayingStorage,
+  getViewers: () => Iterable<MediaSocket> = () => [],
+): NowPlayingCore => new NowPlayingCore(storage, getViewers);
+
+describe("NowPlayingCore.sendLatest", () => {
   it("保存値が無ければ送らない", async () => {
     const { storage } = createStorage();
     const { viewer, send } = createViewer();
 
-    await sendLatestMedia(storage, viewer);
+    await createCore(storage).sendLatest(viewer);
 
     expect(send).not.toHaveBeenCalled();
   });
@@ -60,13 +64,13 @@ describe("sendLatestMedia", () => {
     const { storage } = createStorage(raw);
     const { viewer, send } = createViewer();
 
-    await sendLatestMedia(storage, viewer);
+    await createCore(storage).sendLatest(viewer);
 
     expect(send).toHaveBeenCalledWith(raw);
   });
 });
 
-describe("publishMediaInfo", () => {
+describe("NowPlayingCore.publish", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -75,7 +79,7 @@ describe("publishMediaInfo", () => {
     const { storage, put } = createStorage();
     const { viewer, send } = createViewer();
 
-    await publishMediaInfo("{broken", storage, () => [viewer]);
+    await createCore(storage, () => [viewer]).publish("{broken");
 
     expect(put).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -87,7 +91,7 @@ describe("publishMediaInfo", () => {
     const first = createViewer();
     const second = createViewer();
 
-    await publishMediaInfo(raw, storage, () => [first.viewer, second.viewer]);
+    await createCore(storage, () => [first.viewer, second.viewer]).publish(raw);
 
     expect(put).toHaveBeenCalledWith(MEDIA_KEY, raw);
     expect(first.send).toHaveBeenCalledWith(raw);
@@ -98,9 +102,9 @@ describe("publishMediaInfo", () => {
     const raw = mediaInfo();
     const { storage, put } = createStorage(raw);
     const { viewer, send } = createViewer();
-    const getViewers = vi.fn(() => [viewer]);
+    const getViewers = vi.fn((): Iterable<MediaSocket> => [viewer]);
 
-    await publishMediaInfo(raw, storage, getViewers);
+    await createCore(storage, getViewers).publish(raw);
 
     expect(put).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -115,7 +119,7 @@ describe("publishMediaInfo", () => {
     const { storage, put } = createStorage(mediaInfo());
     const { viewer, send } = createViewer();
 
-    await publishMediaInfo(reordered, storage, () => [viewer]);
+    await createCore(storage, () => [viewer]).publish(reordered);
 
     expect(put).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -126,7 +130,7 @@ describe("publishMediaInfo", () => {
     const { storage, put } = createStorage(mediaInfo(123));
     const { viewer, send } = createViewer();
 
-    await publishMediaInfo(next, storage, () => [viewer]);
+    await createCore(storage, () => [viewer]).publish(next);
 
     expect(put).toHaveBeenCalledWith(MEDIA_KEY, next);
     expect(send).toHaveBeenCalledWith(next);
@@ -142,10 +146,9 @@ describe("publishMediaInfo", () => {
     };
     const healthy = createViewer();
 
-    await publishMediaInfo(mediaInfo(), storage, () => [
-      broken,
-      healthy.viewer,
-    ]);
+    await createCore(storage, () => [broken, healthy.viewer]).publish(
+      mediaInfo(),
+    );
 
     expect(healthy.send).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledTimes(1);
