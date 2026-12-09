@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import app from "../src/app";
 import type { Bindings } from "../src/env";
+import {
+  createEd25519KeyPair,
+  signHomeReporterRequest,
+} from "./home_reporter_helpers";
 
-const createEnv = (secret = "secret") => {
+const createEnv = (publicKeyBase64: string) => {
   const fetch = vi
     .fn<(request: Request) => Promise<Response>>()
     .mockResolvedValue(new Response("ok"));
@@ -14,7 +18,7 @@ const createEnv = (secret = "secret") => {
     get,
     env: {
       LIVE: { idFromName, get },
-      LIVE_UPDATE_SECRET: secret,
+      HOME_REPORTER_PUBLIC_KEY: publicKeyBase64,
     } as unknown as Bindings,
   };
 };
@@ -24,8 +28,9 @@ describe("GET /api/live/upstream", () => {
     vi.restoreAllMocks();
   });
 
-  it("Authorizationヘッダが無ければ401を返しDOへ転送しない", async () => {
-    const { env, fetch } = createEnv();
+  it("署名ヘッダが無ければ401を返しDOへ転送しない", async () => {
+    const keyPair = createEd25519KeyPair();
+    const { env, fetch } = createEnv(keyPair.publicKeyBase64);
 
     const response = await app.request("/api/live/upstream", undefined, env);
 
@@ -33,12 +38,20 @@ describe("GET /api/live/upstream", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("Bearerトークンが違えば401を返しDOへ転送しない", async () => {
-    const { env, fetch } = createEnv();
+  it("別鍵の署名なら401を返しDOへ転送しない", async () => {
+    const keyPair = createEd25519KeyPair();
+    const other = createEd25519KeyPair();
+    const { env, fetch } = createEnv(keyPair.publicKeyBase64);
+    const signed = signHomeReporterRequest(
+      other.privateKey,
+      "GET",
+      "/api/live/upstream",
+      "",
+    );
 
     const response = await app.request(
       "/api/live/upstream",
-      { headers: { Authorization: "Bearer wrong" } },
+      { headers: signed.headers },
       env,
     );
 
@@ -46,12 +59,40 @@ describe("GET /api/live/upstream", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("シークレットが未設定なら401を返す", async () => {
+  it("60秒を超えたタイムスタンプなら401を返す", async () => {
+    const keyPair = createEd25519KeyPair();
+    const { env, fetch } = createEnv(keyPair.publicKeyBase64);
+    const signed = signHomeReporterRequest(
+      keyPair.privateKey,
+      "GET",
+      "/api/live/upstream",
+      "",
+      String(Math.floor(Date.now() / 1000) - 120),
+    );
+
+    const response = await app.request(
+      "/api/live/upstream",
+      { headers: signed.headers },
+      env,
+    );
+
+    expect(response.status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("公開鍵が未設定なら401を返す", async () => {
+    const keyPair = createEd25519KeyPair();
     const { env, fetch } = createEnv("");
+    const signed = signHomeReporterRequest(
+      keyPair.privateKey,
+      "GET",
+      "/api/live/upstream",
+      "",
+    );
 
     const response = await app.request(
       "/api/live/upstream",
-      { headers: { Authorization: "Bearer " } },
+      { headers: signed.headers },
       env,
     );
 
@@ -59,12 +100,19 @@ describe("GET /api/live/upstream", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("正しいBearerトークンならDOへ転送する", async () => {
-    const { env, fetch, idFromName } = createEnv();
+  it("正しい署名ならDOへ転送する", async () => {
+    const keyPair = createEd25519KeyPair();
+    const { env, fetch, idFromName } = createEnv(keyPair.publicKeyBase64);
+    const signed = signHomeReporterRequest(
+      keyPair.privateKey,
+      "GET",
+      "/api/live/upstream",
+      "",
+    );
 
     const response = await app.request(
       "/api/live/upstream",
-      { headers: { Authorization: "Bearer secret" } },
+      { headers: signed.headers },
       env,
     );
 
@@ -82,7 +130,8 @@ describe("GET /api/live/ws", () => {
   });
 
   it("認証なしでDOへ転送する", async () => {
-    const { env, fetch, idFromName } = createEnv();
+    const keyPair = createEd25519KeyPair();
+    const { env, fetch, idFromName } = createEnv(keyPair.publicKeyBase64);
 
     const response = await app.request("/api/live/ws", undefined, env);
 

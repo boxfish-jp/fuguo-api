@@ -2,6 +2,9 @@ name = "fuguo_api"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
+[vars]
+HOME_REPORTER_PUBLIC_KEY = ""
+
 [[kv_namespaces]]
 binding = "HOME_REPORTER_KV"
 id = "7d822c15048547ddbc02705ce5c5a0be"
@@ -18,6 +21,9 @@ new_sqlite_classes = ["Live"]
 name = "fuguo_api-staging"
 routes = []
 workers_dev = true
+
+[env.staging.vars]
+HOME_REPORTER_PUBLIC_KEY = ""
 
 [env.staging.triggers]
 crons = []

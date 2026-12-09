@@ -1,40 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SERVER_STATUS_KEY } from "../src/kv_keys";
+import type { HomeReporterClient } from "../src/home_reporter_client";
 import {
   type LivenessConfig,
   readLivenessConfig,
   startLivenessRecording,
 } from "../src/liveness";
 
-const config: LivenessConfig = {
-  kv: {
-    accountId: "account",
-    namespaceId: "namespace",
-    token: "token",
-  },
-  intervalMs: 60_000,
-  ttlSeconds: 600,
-};
-
-const env = {
-  CLOUDFLARE_ACCOUNT_ID: "account",
-  CLOUDFLARE_KV_NAMESPACE_ID: "namespace",
-  CLOUDFLARE_API_TOKEN: "token",
-};
-
-const initialTime = new Date("2026-11-27T12:00:00.000Z");
-
-const okRequest = () =>
-  vi.fn<typeof fetch>(() =>
-    Promise.resolve(new Response(null, { status: 200 })),
-  );
+const createClient = (
+  post: HomeReporterClient["post"] = () => Promise.resolve(),
+): HomeReporterClient => ({
+  apiBaseUrl: "https://api.example",
+  post,
+  signedHeaders: () => ({}),
+});
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("startLivenessRecording", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(initialTime);
   });
 
   afterEach(() => {
@@ -42,66 +26,102 @@ describe("startLivenessRecording", () => {
     vi.restoreAllMocks();
   });
 
-  it("起動直後にserver_statusへISO時刻をTTL付きで書く", async () => {
-    const request = okRequest();
+  it("起動直後に/api/server_statusへttlSeconds付きでPOSTする", async () => {
+    const post = vi.fn<HomeReporterClient["post"]>(() => Promise.resolve());
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
 
-    const stop = startLivenessRecording(config, request);
+    const stop = startLivenessRecording(config);
     await flush();
 
-    expect(request).toHaveBeenCalledTimes(1);
-    const [input, init] = request.mock.calls[0];
-    const url = new URL(String(input));
-    expect(url.pathname.endsWith(`/values/${SERVER_STATUS_KEY}`)).toBe(true);
-    expect(url.searchParams.get("expiration_ttl")).toBe("600");
-    expect(init?.method).toBe("PUT");
-    expect(init?.body).toBe(initialTime.toISOString());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/server_status", {
+      ttlSeconds: 600,
+    });
 
     stop();
   });
 
-  it("intervalごとに書き、時刻が進む", async () => {
-    const request = okRequest();
+  it("intervalごとにPOSTする", async () => {
+    const post = vi.fn<HomeReporterClient["post"]>(() => Promise.resolve());
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
 
-    const stop = startLivenessRecording(config, request);
+    const stop = startLivenessRecording(config);
     await flush();
-
     await vi.advanceTimersByTimeAsync(config.intervalMs);
     await flush();
 
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(request.mock.calls[1][1]?.body).toBe(
-      new Date(initialTime.getTime() + config.intervalMs).toISOString(),
-    );
+    expect(post).toHaveBeenCalledTimes(2);
 
     stop();
   });
 
-  it("書き込みに失敗したらconsole.errorを出し次のintervalで再試行する", async () => {
+  it("失敗したらconsole.errorを出し次のintervalで再試行する", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const request = vi
-      .fn<typeof fetch>()
+    const post = vi
+      .fn<HomeReporterClient["post"]>()
       .mockRejectedValueOnce(new Error("network"))
-      .mockImplementation(() =>
-        Promise.resolve(new Response(null, { status: 200 })),
-      );
+      .mockResolvedValue(undefined);
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
 
-    const stop = startLivenessRecording(config, request);
+    const stop = startLivenessRecording(config);
     await flush();
     expect(error).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(config.intervalMs);
     await flush();
 
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(1);
 
     stop();
   });
 
-  it("停止するとタイマーを解除し、以降書かない", async () => {
-    const request = okRequest();
+  it("POSTが同期throwしてもconsole.errorを出し次を予約する", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const post = vi.fn<HomeReporterClient["post"]>(() => {
+      throw new Error("sync failure");
+    });
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
 
-    const stop = startLivenessRecording(config, request);
+    const stop = startLivenessRecording(config);
+    await flush();
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(config.intervalMs);
+    await flush();
+
+    expect(post).toHaveBeenCalledTimes(2);
+
+    stop();
+  });
+
+  it("停止するとタイマーを解除し、以降POSTしない", async () => {
+    const post = vi.fn<HomeReporterClient["post"]>(() => Promise.resolve());
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
+
+    const stop = startLivenessRecording(config);
     await flush();
 
     stop();
@@ -112,51 +132,56 @@ describe("startLivenessRecording", () => {
     await vi.advanceTimersByTimeAsync(config.intervalMs * 2);
     await flush();
 
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it("書き込み中に停止しても再スケジュールしない", async () => {
-    let resolvePut: (() => void) | undefined;
-    const request = vi.fn<typeof fetch>(
+    let resolvePost: (() => void) | undefined;
+    const post = vi.fn<HomeReporterClient["post"]>(
       () =>
-        new Promise<Response>((resolve) => {
-          resolvePut = () => resolve(new Response(null, { status: 200 }));
+        new Promise<void>((resolve) => {
+          resolvePost = resolve;
         }),
     );
+    const config: LivenessConfig = {
+      client: createClient(post),
+      intervalMs: 60_000,
+      ttlSeconds: 600,
+    };
 
-    const stop = startLivenessRecording(config, request);
+    const stop = startLivenessRecording(config);
     await flush();
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
 
     stop();
-    resolvePut?.();
+    resolvePost?.();
     await flush();
 
     expect(vi.getTimerCount()).toBe(0);
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("readLivenessConfig", () => {
-  it("KVの資格情報と既定値を返す", () => {
-    expect(readLivenessConfig(env)).toEqual({
-      kv: {
-        accountId: "account",
-        namespaceId: "namespace",
-        token: "token",
-      },
-      intervalMs: 300_000,
-      ttlSeconds: 600,
-    });
+  const client = createClient();
+
+  it("clientと既定値を返す", () => {
+    const config = readLivenessConfig({}, client);
+
+    expect(config.client).toBe(client);
+    expect(config.intervalMs).toBe(300_000);
+    expect(config.ttlSeconds).toBe(600);
   });
 
   it("環境変数でintervalとttlを上書きする", () => {
     expect(
-      readLivenessConfig({
-        ...env,
-        LIVENESS_INTERVAL_MS: "60000",
-        LIVENESS_TTL_SECONDS: "120",
-      }),
+      readLivenessConfig(
+        {
+          LIVENESS_INTERVAL_MS: "60000",
+          LIVENESS_TTL_SECONDS: "120",
+        },
+        client,
+      ),
     ).toMatchObject({
       intervalMs: 60_000,
       ttlSeconds: 120,
@@ -165,29 +190,37 @@ describe("readLivenessConfig", () => {
 
   it("整数でないintervalなら変数名を含むエラーを投げる", () => {
     expect(() =>
-      readLivenessConfig({ ...env, LIVENESS_INTERVAL_MS: "1.5" }),
+      readLivenessConfig({ LIVENESS_INTERVAL_MS: "1.5" }, client),
     ).toThrow("LIVENESS_INTERVAL_MS");
   });
 
   it("intervalが0ならエラーを投げる", () => {
     expect(() =>
-      readLivenessConfig({ ...env, LIVENESS_INTERVAL_MS: "0" }),
+      readLivenessConfig({ LIVENESS_INTERVAL_MS: "0" }, client),
     ).toThrow("LIVENESS_INTERVAL_MS");
   });
 
   it("ttlSecondsが60未満ならエラーを投げる", () => {
     expect(() =>
-      readLivenessConfig({ ...env, LIVENESS_TTL_SECONDS: "59" }),
+      readLivenessConfig({ LIVENESS_TTL_SECONDS: "59" }, client),
+    ).toThrow("LIVENESS_TTL_SECONDS");
+  });
+
+  it("ttlSecondsが2147483647を超えればエラーを投げる", () => {
+    expect(() =>
+      readLivenessConfig({ LIVENESS_TTL_SECONDS: "2147483648" }, client),
     ).toThrow("LIVENESS_TTL_SECONDS");
   });
 
   it("intervalMsがttlSeconds以上ならエラーを投げる", () => {
     expect(() =>
-      readLivenessConfig({
-        ...env,
-        LIVENESS_INTERVAL_MS: "600000",
-        LIVENESS_TTL_SECONDS: "600",
-      }),
+      readLivenessConfig(
+        {
+          LIVENESS_INTERVAL_MS: "600000",
+          LIVENESS_TTL_SECONDS: "600",
+        },
+        client,
+      ),
     ).toThrow("LIVENESS_INTERVAL_MS");
   });
 });

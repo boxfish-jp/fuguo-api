@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
+import type { HomeReporterClient } from "../src/home_reporter_client";
 import {
   type CreateLiveSocket,
-  type LivePublisherConfig,
   liveUpstreamUrl,
-  readLivePublisherConfig,
   startLivePublishing,
 } from "../src/live_publisher";
 import type {
@@ -12,11 +11,16 @@ import type {
   SubscribeToMediaInfo,
 } from "../src/streaming_kit_hub";
 
-const config: LivePublisherConfig = {
-  apiBaseUrl: "http://api.example",
-  secret: "secret",
-  hubUrl: "http://hub.example:8888",
+const signedHeaders = {
+  "X-Home-Timestamp": "1800000000",
+  "X-Home-Signature": "sig",
 };
+
+const createClient = (): HomeReporterClient => ({
+  apiBaseUrl: "http://api.example",
+  post: () => Promise.resolve(),
+  signedHeaders: vi.fn(() => signedHeaders),
+});
 
 const mediaInfo = (progress = 123): MediaInfoMessage => ({
   type: "mediaInfo",
@@ -75,14 +79,20 @@ const createHarness = () => {
     sockets.push(socket);
     return socket as unknown as WebSocket;
   });
+  const client = createClient();
 
-  const stop = startLivePublishing(config, subscribe, createSocket);
+  const stop = startLivePublishing(
+    { client, hubUrl: "http://hub.example:8888" },
+    subscribe,
+    createSocket,
+  );
 
   return {
     stop,
     subscribe,
     unsubscribe,
     createSocket,
+    client,
     sockets,
     emit: (message: MediaInfoMessage) => onMediaInfo?.(message),
     latest: () => sockets[sockets.length - 1],
@@ -108,65 +118,11 @@ describe("liveUpstreamUrl", () => {
     );
   });
 
-  it("ベースURLのパスを保持する", () => {
+  it("ベースURLのパスは使わずホスト直下へ繋ぐ", () => {
     expect(liveUpstreamUrl("https://api.example/fuguo")).toBe(
-      "wss://api.example/fuguo/api/live/upstream",
+      "wss://api.example/api/live/upstream",
     );
   });
-});
-
-describe("readLivePublisherConfig", () => {
-  it("両方の環境変数が揃っていれば設定を返す", () => {
-    expect(
-      readLivePublisherConfig({
-        FUGUO_API_BASE_URL: "https://api.example",
-        LIVE_UPDATE_SECRET: "secret",
-      }),
-    ).toEqual({
-      apiBaseUrl: "https://api.example",
-      secret: "secret",
-      hubUrl: "http://localhost:8888",
-    });
-  });
-
-  it("STREAMING_KIT_HUB_URLをhubUrlに使う", () => {
-    expect(
-      readLivePublisherConfig({
-        FUGUO_API_BASE_URL: "https://api.example",
-        LIVE_UPDATE_SECRET: "secret",
-        STREAMING_KIT_HUB_URL: "http://hub.example:8888",
-      }),
-    ).toMatchObject({ hubUrl: "http://hub.example:8888" });
-  });
-
-  it.each([
-    ["FUGUO_API_BASE_URLだけ", { FUGUO_API_BASE_URL: "https://api.example" }],
-    ["LIVE_UPDATE_SECRETだけ", { LIVE_UPDATE_SECRET: "secret" }],
-    ["どちらも無い", {}],
-  ])("%sならnullを返す", (_name, env) => {
-    expect(readLivePublisherConfig(env)).toBeNull();
-  });
-
-  it("空文字は未設定として扱う", () => {
-    expect(
-      readLivePublisherConfig({
-        FUGUO_API_BASE_URL: "",
-        LIVE_UPDATE_SECRET: "secret",
-      }),
-    ).toBeNull();
-  });
-
-  it.each(["ftp://api.example", "api.example"])(
-    "FUGUO_API_BASE_URLが%sならエラーを投げる",
-    (value) => {
-      expect(() =>
-        readLivePublisherConfig({
-          FUGUO_API_BASE_URL: value,
-          LIVE_UPDATE_SECRET: "secret",
-        }),
-      ).toThrow("FUGUO_API_BASE_URL");
-    },
-  );
 });
 
 describe("startLivePublishing", () => {
@@ -183,20 +139,27 @@ describe("startLivePublishing", () => {
     const harness = createHarness();
 
     expect(harness.subscribe).toHaveBeenCalledWith(
-      config.hubUrl,
+      "http://hub.example:8888",
       expect.any(Function),
     );
 
     harness.stop();
   });
 
-  it("upstream URLとAuthorizationヘッダでソケットを作る", () => {
+  it("upstream URLと署名ヘッダでソケットを作りAuthorizationは付けない", () => {
     const harness = createHarness();
 
+    expect(harness.client.signedHeaders).toHaveBeenCalledWith(
+      "GET",
+      "/api/live/upstream",
+      "",
+    );
     expect(harness.createSocket).toHaveBeenCalledWith(
       "ws://api.example/api/live/upstream",
-      { Authorization: "Bearer secret" },
+      signedHeaders,
     );
+    const [, headers] = harness.createSocket.mock.calls[0];
+    expect(headers).not.toHaveProperty("Authorization");
 
     harness.stop();
   });
@@ -242,7 +205,7 @@ describe("startLivePublishing", () => {
     harness.stop();
   });
 
-  it("切断すると1秒後に再接続する", () => {
+  it("切断すると1秒後に再接続し署名を作り直す", () => {
     const harness = createHarness();
 
     harness.latest().serverClose();
@@ -251,6 +214,7 @@ describe("startLivePublishing", () => {
 
     vi.advanceTimersByTime(1);
     expect(harness.sockets).toHaveLength(2);
+    expect(harness.client.signedHeaders).toHaveBeenCalledTimes(2);
 
     harness.stop();
   });
@@ -328,9 +292,13 @@ describe("startLivePublishing", () => {
     });
     const createSocket = vi.fn<CreateLiveSocket>();
 
-    expect(() => startLivePublishing(config, subscribe, createSocket)).toThrow(
-      cause,
-    );
+    expect(() =>
+      startLivePublishing(
+        { client: createClient(), hubUrl: "http://hub.example:8888" },
+        subscribe,
+        createSocket,
+      ),
+    ).toThrow(cause);
     expect(createSocket).not.toHaveBeenCalled();
   });
 });

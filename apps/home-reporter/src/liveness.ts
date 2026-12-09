@@ -1,15 +1,10 @@
-import {
-  type CloudflareKvConfig,
-  putKvValue,
-  readKvConfig,
-} from "./cloudflare_kv";
-import { SERVER_STATUS_KEY } from "./kv_keys";
+import type { HomeReporterClient } from "./home_reporter_client";
 
 const DEFAULT_INTERVAL_MS = 300_000;
 const DEFAULT_TTL_SECONDS = 600;
 
 export type LivenessConfig = {
-  kv: CloudflareKvConfig;
+  client: HomeReporterClient;
   intervalMs: number;
   ttlSeconds: number;
 };
@@ -30,8 +25,10 @@ const readSafeInteger = (
   return value;
 };
 
-export const readLivenessConfig = (env: NodeJS.ProcessEnv): LivenessConfig => {
-  const kv = readKvConfig(env);
+export const readLivenessConfig = (
+  env: NodeJS.ProcessEnv,
+  client: HomeReporterClient,
+): LivenessConfig => {
   const intervalMs = readSafeInteger(
     env,
     "LIVENESS_INTERVAL_MS",
@@ -45,20 +42,19 @@ export const readLivenessConfig = (env: NodeJS.ProcessEnv): LivenessConfig => {
   if (intervalMs < 1000 || intervalMs > 2_147_483_647) {
     throw new Error("LIVENESS_INTERVAL_MS must be between 1000 and 2147483647");
   }
-  if (ttlSeconds < 60) {
-    throw new Error("LIVENESS_TTL_SECONDS must be at least 60");
+  if (ttlSeconds < 60 || ttlSeconds > 2_147_483_647) {
+    throw new Error("LIVENESS_TTL_SECONDS must be between 60 and 2147483647");
   }
   if (intervalMs >= ttlSeconds * 1000) {
     throw new Error(
       "LIVENESS_INTERVAL_MS must be less than LIVENESS_TTL_SECONDS * 1000",
     );
   }
-  return { kv, intervalMs, ttlSeconds };
+  return { client, intervalMs, ttlSeconds };
 };
 
 export const startLivenessRecording = (
   config: LivenessConfig,
-  request: typeof fetch = fetch,
 ): (() => void) => {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -82,13 +78,11 @@ export const startLivenessRecording = (
     if (stopped) {
       return;
     }
-    void putKvValue(
-      config.kv,
-      SERVER_STATUS_KEY,
-      new Date().toISOString(),
-      config.ttlSeconds,
-      request,
-    )
+    void (async (): Promise<void> => {
+      await config.client.post("/api/server_status", {
+        ttlSeconds: config.ttlSeconds,
+      });
+    })()
       .catch((error) => {
         console.error(error);
       })

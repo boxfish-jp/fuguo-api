@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import type { AppEnv } from "./env";
 import { girlfriendRoutes } from "./routes/girlfriend_routes";
+import { homeReporterRoutes } from "./routes/home_reporter_routes";
 import { liveRoutes } from "./routes/live_routes";
 import { serverStatusRoutes } from "./routes/server_status_routes";
 import { streamingUrlsRoutes } from "./routes/streaming_urls_routes";
@@ -9,6 +10,7 @@ import { streamingUrlsRoutes } from "./routes/streaming_urls_routes";
 const app = new OpenAPIHono<AppEnv>();
 
 app.route("/", girlfriendRoutes);
+app.route("/", homeReporterRoutes);
 app.route("/", liveRoutes);
 app.route("/", serverStatusRoutes);
 app.route("/", streamingUrlsRoutes);

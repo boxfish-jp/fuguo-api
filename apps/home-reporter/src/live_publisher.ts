@@ -1,17 +1,17 @@
 import WebSocket from "ws";
+import type { HomeReporterClient } from "./home_reporter_client";
 import {
   type MediaInfoMessage,
-  readStreamingKitHubUrl,
   type SubscribeToMediaInfo,
   subscribeToMediaInfo,
 } from "./streaming_kit_hub";
 
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
+const UPSTREAM_PATH = "/api/live/upstream";
 
 export type LivePublisherConfig = {
-  apiBaseUrl: string;
-  secret: string;
+  client: HomeReporterClient;
   hubUrl: string;
 };
 
@@ -24,43 +24,9 @@ const createLiveSocket: CreateLiveSocket = (url, headers) =>
   new WebSocket(url, { headers });
 
 export const liveUpstreamUrl = (apiBaseUrl: string): string => {
-  const base = apiBaseUrl.endsWith("/") ? apiBaseUrl : `${apiBaseUrl}/`;
-  const url = new URL("api/live/upstream", base);
+  const url = new URL(UPSTREAM_PATH, apiBaseUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
-};
-
-const parseApiBaseUrl = (value: string): string => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("FUGUO_API_BASE_URL must be an http or https URL");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("FUGUO_API_BASE_URL must be an http or https URL");
-  }
-  return value;
-};
-
-export const readLivePublisherConfig = (
-  env: NodeJS.ProcessEnv,
-): LivePublisherConfig | null => {
-  const apiBaseUrl = env.FUGUO_API_BASE_URL;
-  const secret = env.LIVE_UPDATE_SECRET;
-  if (
-    apiBaseUrl === undefined ||
-    apiBaseUrl === "" ||
-    secret === undefined ||
-    secret === ""
-  ) {
-    return null;
-  }
-  return {
-    apiBaseUrl: parseApiBaseUrl(apiBaseUrl),
-    secret,
-    hubUrl: readStreamingKitHubUrl(env),
-  };
 };
 
 export const startLivePublishing = (
@@ -95,9 +61,10 @@ export const startLivePublishing = (
     if (stopped) {
       return;
     }
-    const ws = createSocket(liveUpstreamUrl(config.apiBaseUrl), {
-      Authorization: `Bearer ${config.secret}`,
-    });
+    const ws = createSocket(
+      liveUpstreamUrl(config.client.apiBaseUrl),
+      config.client.signedHeaders("GET", UPSTREAM_PATH, ""),
+    );
     socket = ws;
     ws.onopen = () => {
       if (stopped) {
