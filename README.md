@@ -75,24 +75,24 @@ home-reporter は streamingkit の hub へ接続します。
 - 配信 URL は `streaming_info` を受けるたびに前回の送信値と照合し、変わっていれば記録します。
 - 生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに記録します。
 
-書き込みは KV へ直接ではなく、Ed25519 署名付きの POST で Worker の書き込みエンドポイント（`POST /api/server_status`、`POST /api/streaming_urls`）を呼び、Worker が KV binding で書きます。署名の時刻許容範囲は書き込みが 300 秒、live 上り接続が 60 秒です。宅内サーバーの時計を NTP 等で同期しておいてください。
+書き込みは KV へ直接ではなく、Ed25519 署名付きの POST で Worker の書き込みエンドポイント（`POST /api/server_status`、`POST /api/streaming_urls`）を呼び、Worker が KV binding で書きます。署名の時刻許容範囲は書き込みが 300 秒、now_playing 上り接続が 60 秒です。宅内サーバーの時計を NTP 等で同期しておいてください。
 
-## live メディア情報の配信
+## now_playing メディア情報の配信
 
 home-reporter は hub の `mediaInfo` を WebSocket で API へ転送し、API は接続中のクライアントへ同じメッセージを配信します。
 
 | エンドポイント | 用途 | 認証 |
 | --- | --- | --- |
-| `wss://<api>/api/live/upstream` | home-reporter がメディア情報を送る | Ed25519 署名ヘッダ（`X-Home-Timestamp` / `X-Home-Signature`） |
-| `wss://<api>/api/live/ws` | クライアントがメディア情報を受け取る | なし |
+| `wss://<api>/api/now_playing/upstream` | home-reporter がメディア情報を送る | Ed25519 署名ヘッダ（`X-Home-Timestamp` / `X-Home-Signature`） |
+| `wss://<api>/api/now_playing/ws` | クライアントがメディア情報を受け取る | なし |
 
 `<api>` は `FUGUO_API_BASE_URL` のホスト名です。例えば `FUGUO_API_BASE_URL=https://fuguo_api.<subdomain>.workers.dev` なら、次のコマンドで接続できます。
 
 ```sh
-npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/live/ws
+npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/now_playing/ws
 ```
 
-送受信するテキストは `mediaInfo` の JSON です。フィールドの定義は [apps/api/src/live_media.ts](apps/api/src/live_media.ts) を参照してください。
+送受信するテキストは `mediaInfo` の JSON です。フィールドの定義は [apps/api/src/media_info.ts](apps/api/src/media_info.ts) を参照してください。
 
 ```json
 {"type":"mediaInfo","kind":"anime","title":"...","episode":"3","progress":123,"duration":1440,"artist":"","album":"","artworkUrl":"","uri":"","playbackStatus":"Playing"}
@@ -189,7 +189,7 @@ home-manager switch --flake .#<name>
 
 ## API
 
-API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket のエンドポイント（`/api/live/ws`, `/api/live/upstream`）は OpenAPI に含まれないため、[live メディア情報の配信](#live-メディア情報の配信)を参照してください。
+API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket のエンドポイント（`/api/now_playing/ws`, `/api/now_playing/upstream`）は OpenAPI に含まれないため、[now_playing メディア情報の配信](#now_playing-メディア情報の配信)を参照してください。
 
 ## CI/CD
 

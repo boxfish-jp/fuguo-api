@@ -2,21 +2,25 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { verifyHomeReporterSignature } from "../home_reporter_auth";
 
-const LIVE_OBJECT_NAME = "live";
-const UPSTREAM_PATH = "/api/live/upstream";
+const NOW_PLAYING_OBJECT_NAME = "now_playing";
+const UPSTREAM_PATH = "/api/now_playing/upstream";
 const UPSTREAM_MAX_AGE_SECONDS = 60;
 
-export const liveRoutes = new Hono<AppEnv>();
+export const nowPlayingRoutes = new Hono<AppEnv>();
 
-const forwardToLive = (
+const forwardToNowPlaying = (
   env: AppEnv["Bindings"],
   request: Request,
 ): Promise<Response> =>
-  env.LIVE.get(env.LIVE.idFromName(LIVE_OBJECT_NAME)).fetch(request);
+  env.NOW_PLAYING.get(
+    env.NOW_PLAYING.idFromName(NOW_PLAYING_OBJECT_NAME),
+  ).fetch(request);
 
-liveRoutes.get("/api/live/ws", async (c) => forwardToLive(c.env, c.req.raw));
+nowPlayingRoutes.get("/api/now_playing/ws", async (c) =>
+  forwardToNowPlaying(c.env, c.req.raw),
+);
 
-liveRoutes.get(UPSTREAM_PATH, async (c) => {
+nowPlayingRoutes.get(UPSTREAM_PATH, async (c) => {
   const authorized = await verifyHomeReporterSignature({
     method: c.req.method,
     path: UPSTREAM_PATH,
@@ -29,5 +33,5 @@ liveRoutes.get(UPSTREAM_PATH, async (c) => {
   if (!authorized) {
     return c.text("unauthorized", 401);
   }
-  return forwardToLive(c.env, c.req.raw);
+  return forwardToNowPlaying(c.env, c.req.raw);
 });

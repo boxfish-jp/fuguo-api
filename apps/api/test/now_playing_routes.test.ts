@@ -17,13 +17,13 @@ const createEnv = (publicKeyBase64: string) => {
     idFromName,
     get,
     env: {
-      LIVE: { idFromName, get },
+      NOW_PLAYING: { idFromName, get },
       HOME_REPORTER_PUBLIC_KEY: publicKeyBase64,
     } as unknown as Bindings,
   };
 };
 
-describe("GET /api/live/upstream", () => {
+describe("GET /api/now_playing/upstream", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -32,7 +32,11 @@ describe("GET /api/live/upstream", () => {
     const keyPair = createEd25519KeyPair();
     const { env, fetch } = createEnv(keyPair.publicKeyBase64);
 
-    const response = await app.request("/api/live/upstream", undefined, env);
+    const response = await app.request(
+      "/api/now_playing/upstream",
+      undefined,
+      env,
+    );
 
     expect(response.status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
@@ -45,12 +49,12 @@ describe("GET /api/live/upstream", () => {
     const signed = signHomeReporterRequest(
       other.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
     );
 
     const response = await app.request(
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       { headers: signed.headers },
       env,
     );
@@ -65,13 +69,13 @@ describe("GET /api/live/upstream", () => {
     const signed = signHomeReporterRequest(
       keyPair.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
       String(Math.floor(Date.now() / 1000) - 120),
     );
 
     const response = await app.request(
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       { headers: signed.headers },
       env,
     );
@@ -86,12 +90,12 @@ describe("GET /api/live/upstream", () => {
     const signed = signHomeReporterRequest(
       keyPair.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
     );
 
     const response = await app.request(
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       { headers: signed.headers },
       env,
     );
@@ -106,25 +110,25 @@ describe("GET /api/live/upstream", () => {
     const signed = signHomeReporterRequest(
       keyPair.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
     );
 
     const response = await app.request(
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       { headers: signed.headers },
       env,
     );
 
     expect(response.status).toBe(200);
-    expect(idFromName).toHaveBeenCalledWith("live");
+    expect(idFromName).toHaveBeenCalledWith("now_playing");
     expect(fetch).toHaveBeenCalledTimes(1);
     const [request] = fetch.mock.calls[0];
-    expect(new URL(request.url).pathname).toBe("/api/live/upstream");
+    expect(new URL(request.url).pathname).toBe("/api/now_playing/upstream");
   });
 });
 
-describe("GET /api/live/ws", () => {
+describe("GET /api/now_playing/ws", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -133,12 +137,12 @@ describe("GET /api/live/ws", () => {
     const keyPair = createEd25519KeyPair();
     const { env, fetch, idFromName } = createEnv(keyPair.publicKeyBase64);
 
-    const response = await app.request("/api/live/ws", undefined, env);
+    const response = await app.request("/api/now_playing/ws", undefined, env);
 
     expect(response.status).toBe(200);
-    expect(idFromName).toHaveBeenCalledWith("live");
+    expect(idFromName).toHaveBeenCalledWith("now_playing");
     expect(fetch).toHaveBeenCalledTimes(1);
     const [request] = fetch.mock.calls[0];
-    expect(new URL(request.url).pathname).toBe("/api/live/ws");
+    expect(new URL(request.url).pathname).toBe("/api/now_playing/ws");
   });
 });

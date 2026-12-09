@@ -1,2 +1,2 @@
 export { default } from "./app";
-export { Live } from "./durable_objects/live";
+export { NowPlaying } from "./durable_objects/now_playing";

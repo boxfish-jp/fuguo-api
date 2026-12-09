@@ -3,15 +3,15 @@ import type { Bindings } from "../env";
 import {
   closeSocket,
   configureAutoResponse,
-  type LiveStorage,
+  type NowPlayingStorage,
   publishMediaInfo,
   sendLatestMedia,
-} from "../live_core";
+} from "../now_playing_core";
 
 const UPSTREAM_TAG = "upstream";
 const VIEWER_TAG = "viewer";
-const UPSTREAM_PATH = "/api/live/upstream";
-const VIEWER_PATH = "/api/live/ws";
+const UPSTREAM_PATH = "/api/now_playing/upstream";
+const VIEWER_PATH = "/api/now_playing/ws";
 
 type AcceptedSocket = {
   client: WebSocket;
@@ -28,8 +28,8 @@ const acceptSocket = (ctx: DurableObjectState, tag: string): AcceptedSocket => {
 const isUpstream = (ctx: DurableObjectState, ws: WebSocket): boolean =>
   ctx.getTags(ws).includes(UPSTREAM_TAG);
 
-export class Live extends DurableObject<Bindings> {
-  private get _storage(): LiveStorage {
+export class NowPlaying extends DurableObject<Bindings> {
+  private get _storage(): NowPlayingStorage {
     return {
       get: (key) => this.ctx.storage.get<string>(key),
       put: (key, value) => this.ctx.storage.put(key, value),

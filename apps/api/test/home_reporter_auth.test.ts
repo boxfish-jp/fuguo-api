@@ -154,18 +154,18 @@ describe("verifyHomeReporterSignature", () => {
     ).toBe(true);
   });
 
-  it("live用の60秒の境界でも成功し超過で失敗する", async () => {
+  it("now_playing用の60秒の境界でも成功し超過で失敗する", async () => {
     const keyPair = createEd25519KeyPair();
     const signed = signHomeReporterRequest(
       keyPair.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
       String(nowSeconds),
     );
     const base = {
       method: "GET",
-      path: "/api/live/upstream",
+      path: "/api/now_playing/upstream",
       bodyText: "",
       timestamp: signed.timestamp,
       signature: signed.signature,
@@ -220,7 +220,7 @@ describe("verifyHomeReporterSignature", () => {
     const signed = signHomeReporterRequest(
       keyPair.privateKey,
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
       String(nowSeconds),
     );
@@ -228,7 +228,7 @@ describe("verifyHomeReporterSignature", () => {
     expect(
       await verifyHomeReporterSignature({
         method: "GET",
-        path: "/api/live/upstream",
+        path: "/api/now_playing/upstream",
         bodyText: "",
         timestamp: signed.timestamp,
         signature: signed.signature,

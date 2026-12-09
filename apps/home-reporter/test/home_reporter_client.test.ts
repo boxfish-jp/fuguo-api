@@ -62,12 +62,16 @@ describe("createHomeReporterClient.signedHeaders", () => {
       privateKey,
     });
 
-    const headers = client.signedHeaders("GET", "/api/live/upstream", "");
+    const headers = client.signedHeaders(
+      "GET",
+      "/api/now_playing/upstream",
+      "",
+    );
 
     expect(headers["X-Home-Timestamp"]).toMatch(/^\d+$/);
     expect(headers["X-Home-Signature"]).toBeTruthy();
     expect(
-      verifySigned(publicKey, headers, "GET", "/api/live/upstream", ""),
+      verifySigned(publicKey, headers, "GET", "/api/now_playing/upstream", ""),
     ).toBe(true);
   });
 

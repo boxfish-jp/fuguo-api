@@ -2,14 +2,14 @@ import {
   isMediaInfoMessage,
   isSameMediaInfo,
   type MediaInfoMessage,
-} from "./live_media";
+} from "./media_info";
 
 export const MEDIA_KEY = "media";
 
 export const AUTO_RESPONSE_REQUEST = "ping";
 export const AUTO_RESPONSE_RESPONSE = "pong";
 
-export type LiveStorage = {
+export type NowPlayingStorage = {
   get: (key: string) => Promise<string | undefined>;
   put: (key: string, value: string) => Promise<void>;
 };
@@ -51,7 +51,7 @@ export const configureAutoResponse = (ctx: AutoResponseContext): void => {
 };
 
 export const sendLatestMedia = async (
-  storage: LiveStorage,
+  storage: NowPlayingStorage,
   socket: MediaSocket,
 ): Promise<void> => {
   const media = await storage.get(MEDIA_KEY);
@@ -62,7 +62,7 @@ export const sendLatestMedia = async (
 
 export const publishMediaInfo = async (
   raw: string,
-  storage: LiveStorage,
+  storage: NowPlayingStorage,
   getViewers: () => Iterable<MediaSocket>,
 ): Promise<void> => {
   const next = parseMediaInfo(raw);

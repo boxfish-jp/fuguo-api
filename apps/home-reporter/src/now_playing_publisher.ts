@@ -8,31 +8,31 @@ import {
 
 const INITIAL_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const UPSTREAM_PATH = "/api/live/upstream";
+const UPSTREAM_PATH = "/api/now_playing/upstream";
 
-export type LivePublisherConfig = {
+export type NowPlayingPublisherConfig = {
   client: HomeReporterClient;
   hubUrl: string;
 };
 
-export type CreateLiveSocket = (
+export type CreateNowPlayingSocket = (
   url: string,
   headers: Record<string, string>,
 ) => WebSocket;
 
-const createLiveSocket: CreateLiveSocket = (url, headers) =>
+const createNowPlayingSocket: CreateNowPlayingSocket = (url, headers) =>
   new WebSocket(url, { headers });
 
-export const liveUpstreamUrl = (apiBaseUrl: string): string => {
+export const nowPlayingUpstreamUrl = (apiBaseUrl: string): string => {
   const url = new URL(UPSTREAM_PATH, apiBaseUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 };
 
-export const startLivePublishing = (
-  config: LivePublisherConfig,
+export const startNowPlayingPublishing = (
+  config: NowPlayingPublisherConfig,
   subscribe: SubscribeToMediaInfo = subscribeToMediaInfo,
-  createSocket: CreateLiveSocket = createLiveSocket,
+  createSocket: CreateNowPlayingSocket = createNowPlayingSocket,
 ): (() => void) => {
   let stopped = false;
   let latest: MediaInfoMessage | null = null;
@@ -62,7 +62,7 @@ export const startLivePublishing = (
       return;
     }
     const ws = createSocket(
-      liveUpstreamUrl(config.client.apiBaseUrl),
+      nowPlayingUpstreamUrl(config.client.apiBaseUrl),
       config.client.signedHeaders("GET", UPSTREAM_PATH, ""),
     );
     socket = ws;

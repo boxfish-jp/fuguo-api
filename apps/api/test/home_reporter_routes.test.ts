@@ -291,10 +291,10 @@ describe("POST /api/streaming_urls", () => {
 
   it.each([
     ["未知のsite", { site: "twitch", url: null }],
-    ["httpのurl", { site: "niconico", url: "http://example.com/live" }],
+    ["httpのurl", { site: "niconico", url: "http://example.com/watch" }],
     [
       "userinfo付きのurl",
-      { site: "niconico", url: "https://user:pass@example.com/live" },
+      { site: "niconico", url: "https://user:pass@example.com/watch" },
     ],
     ["空白入りのurl", { site: "niconico", url: "https://example.com/a b" }],
     ["長すぎるurl", { site: "niconico", url: `https://${"a".repeat(2048)}` }],

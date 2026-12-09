@@ -4,7 +4,7 @@ import {
   isMediaInfoMessage,
   isSameMediaInfo,
   type MediaInfoMessage,
-} from "../src/live_media";
+} from "../src/media_info";
 
 const validMessage: MediaInfoMessage = {
   type: "mediaInfo",

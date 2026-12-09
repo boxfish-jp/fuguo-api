@@ -3,12 +3,12 @@ import {
   closeSocket,
   configureAutoResponse,
   isSendableCloseCode,
-  type LiveStorage,
   MEDIA_KEY,
   type MediaSocket,
+  type NowPlayingStorage,
   publishMediaInfo,
   sendLatestMedia,
-} from "../src/live_core";
+} from "../src/now_playing_core";
 
 const mediaInfo = (progress = 123): string =>
   JSON.stringify({
@@ -35,7 +35,7 @@ const createStorage = (initial?: string) => {
     values.set(key, value);
     return Promise.resolve();
   });
-  const storage: LiveStorage = { get, put };
+  const storage: NowPlayingStorage = { get, put };
   return { storage, get, put, values };
 };
 

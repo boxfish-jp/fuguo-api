@@ -2,8 +2,8 @@ import {
   createHomeReporterClient,
   readHomeReporterApiConfig,
 } from "./home_reporter_client";
-import { startLivePublishing } from "./live_publisher";
 import { readLivenessConfig, startLivenessRecording } from "./liveness";
+import { startNowPlayingPublishing } from "./now_playing_publisher";
 import {
   readStreamingUrlsConfig,
   startStreamingUrlsRecording,
@@ -15,7 +15,7 @@ const streamingUrlsConfig = readStreamingUrlsConfig(process.env, client);
 
 const stopLiveness = startLivenessRecording(livenessConfig);
 const stopStreamingUrls = startStreamingUrlsRecording(streamingUrlsConfig);
-const stopLive = startLivePublishing({
+const stopNowPlaying = startNowPlayingPublishing({
   client,
   hubUrl: streamingUrlsConfig.hubUrl,
 });
@@ -23,7 +23,7 @@ const stopLive = startLivePublishing({
 const shutdown = (): void => {
   stopLiveness();
   stopStreamingUrls();
-  stopLive();
+  stopNowPlaying();
   process.exit(0);
 };
 
@@ -37,5 +37,5 @@ console.info(
   `streaming urls recording started: apiBaseUrl=${client.apiBaseUrl} hubUrl=${streamingUrlsConfig.hubUrl}`,
 );
 console.info(
-  `live publishing started: apiBaseUrl=${client.apiBaseUrl} hubUrl=${streamingUrlsConfig.hubUrl}`,
+  `now playing publishing started: apiBaseUrl=${client.apiBaseUrl} hubUrl=${streamingUrlsConfig.hubUrl}`,
 );

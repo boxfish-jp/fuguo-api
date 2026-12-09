@@ -10,12 +10,12 @@ binding = "HOME_REPORTER_KV"
 id = "7d822c15048547ddbc02705ce5c5a0be"
 
 [[durable_objects.bindings]]
-name = "LIVE"
-class_name = "Live"
+name = "NOW_PLAYING"
+class_name = "NowPlaying"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["Live"]
+new_sqlite_classes = ["NowPlaying"]
 
 [env.staging]
 name = "fuguo_api-staging"
@@ -33,9 +33,9 @@ binding = "HOME_REPORTER_KV"
 id = "7d822c15048547ddbc02705ce5c5a0be"
 
 [[env.staging.durable_objects.bindings]]
-name = "LIVE"
-class_name = "Live"
+name = "NOW_PLAYING"
+class_name = "NowPlaying"
 
 [[env.staging.migrations]]
 tag = "v1"
-new_sqlite_classes = ["Live"]
+new_sqlite_classes = ["NowPlaying"]

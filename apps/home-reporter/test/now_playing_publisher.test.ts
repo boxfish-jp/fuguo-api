@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import type { HomeReporterClient } from "../src/home_reporter_client";
 import {
-  type CreateLiveSocket,
-  liveUpstreamUrl,
-  startLivePublishing,
-} from "../src/live_publisher";
+  type CreateNowPlayingSocket,
+  nowPlayingUpstreamUrl,
+  startNowPlayingPublishing,
+} from "../src/now_playing_publisher";
 import type {
   MediaInfoMessage,
   SubscribeToMediaInfo,
@@ -74,14 +74,14 @@ const createHarness = () => {
     return unsubscribe;
   });
   const sockets: FakeSocket[] = [];
-  const createSocket = vi.fn<CreateLiveSocket>((_url, _headers) => {
+  const createSocket = vi.fn<CreateNowPlayingSocket>((_url, _headers) => {
     const socket = new FakeSocket();
     sockets.push(socket);
     return socket as unknown as WebSocket;
   });
   const client = createClient();
 
-  const stop = startLivePublishing(
+  const stop = startNowPlayingPublishing(
     { client, hubUrl: "http://hub.example:8888" },
     subscribe,
     createSocket,
@@ -99,33 +99,33 @@ const createHarness = () => {
   };
 };
 
-describe("liveUpstreamUrl", () => {
+describe("nowPlayingUpstreamUrl", () => {
   it("httpのベースURLをwsに変換する", () => {
-    expect(liveUpstreamUrl("http://api.example")).toBe(
-      "ws://api.example/api/live/upstream",
+    expect(nowPlayingUpstreamUrl("http://api.example")).toBe(
+      "ws://api.example/api/now_playing/upstream",
     );
   });
 
   it("httpsのベースURLをwssに変換する", () => {
-    expect(liveUpstreamUrl("https://api.example")).toBe(
-      "wss://api.example/api/live/upstream",
+    expect(nowPlayingUpstreamUrl("https://api.example")).toBe(
+      "wss://api.example/api/now_playing/upstream",
     );
   });
 
   it("末尾スラッシュを二重にしない", () => {
-    expect(liveUpstreamUrl("http://api.example/")).toBe(
-      "ws://api.example/api/live/upstream",
+    expect(nowPlayingUpstreamUrl("http://api.example/")).toBe(
+      "ws://api.example/api/now_playing/upstream",
     );
   });
 
   it("ベースURLのパスは使わずホスト直下へ繋ぐ", () => {
-    expect(liveUpstreamUrl("https://api.example/fuguo")).toBe(
-      "wss://api.example/api/live/upstream",
+    expect(nowPlayingUpstreamUrl("https://api.example/fuguo")).toBe(
+      "wss://api.example/api/now_playing/upstream",
     );
   });
 });
 
-describe("startLivePublishing", () => {
+describe("startNowPlayingPublishing", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -151,11 +151,11 @@ describe("startLivePublishing", () => {
 
     expect(harness.client.signedHeaders).toHaveBeenCalledWith(
       "GET",
-      "/api/live/upstream",
+      "/api/now_playing/upstream",
       "",
     );
     expect(harness.createSocket).toHaveBeenCalledWith(
-      "ws://api.example/api/live/upstream",
+      "ws://api.example/api/now_playing/upstream",
       signedHeaders,
     );
     const [, headers] = harness.createSocket.mock.calls[0];
@@ -290,10 +290,10 @@ describe("startLivePublishing", () => {
     const subscribe = vi.fn<SubscribeToMediaInfo>(() => {
       throw cause;
     });
-    const createSocket = vi.fn<CreateLiveSocket>();
+    const createSocket = vi.fn<CreateNowPlayingSocket>();
 
     expect(() =>
-      startLivePublishing(
+      startNowPlayingPublishing(
         { client: createClient(), hubUrl: "http://hub.example:8888" },
         subscribe,
         createSocket,
