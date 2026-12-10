@@ -1,11 +1,7 @@
 import {
   HOME_REPORTER_DEFAULT_TTL_SECONDS,
-  HOME_REPORTER_MAX_TTL_SECONDS,
-  HOME_REPORTER_MIN_TTL_SECONDS,
   HOME_REPORTER_SIGNATURE_HEADER,
   HOME_REPORTER_TIMESTAMP_HEADER,
-  isStreamingSite,
-  MAX_STREAMING_URL_LENGTH_CHARS,
   parseJsonObject,
   SERVER_STATUS_PATH,
   STREAMING_URLS_PATH,
@@ -183,59 +179,23 @@ const unauthorizedResponse = (
     ? c.text("payload too large", 413)
     : c.text("unauthorized", 401);
 
-const hasWhitespaceOrControl = (value: string): boolean =>
-  [...value].some((char) => {
-    const code = char.codePointAt(0) ?? 0;
-    return code <= 0x20 || code === 0x7f || /\s/u.test(char);
-  });
-
-const isStreamingUrlOrNull = (value: unknown): value is string | null => {
-  if (value === null) {
-    return true;
-  }
-  if (
-    typeof value !== "string" ||
-    value.length > MAX_STREAMING_URL_LENGTH_CHARS ||
-    hasWhitespaceOrControl(value)
-  ) {
-    return false;
-  }
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      url.host !== "" &&
-      url.username === "" &&
-      url.password === ""
-    );
-  } catch {
-    return false;
-  }
-};
-
 homeReporterRoutes.post(SERVER_STATUS_PATH, async (c) => {
   const verification = await verifySignedRequest(c, SERVER_STATUS_PATH);
   if (!verification.authorized) {
     return unauthorizedResponse(c, verification);
   }
   const body = parseJsonObject(verification.bodyText);
-  if (body === null) {
+  const parsed = body === null ? null : ServerStatusPostSchema.safeParse(body);
+  if (parsed === null || !parsed.success) {
     return c.text("invalid body", 400);
-  }
-  const ttlSeconds = body.ttlSeconds;
-  if (
-    ttlSeconds !== undefined &&
-    (!Number.isSafeInteger(ttlSeconds) ||
-      typeof ttlSeconds !== "number" ||
-      ttlSeconds < HOME_REPORTER_MIN_TTL_SECONDS ||
-      ttlSeconds > HOME_REPORTER_MAX_TTL_SECONDS)
-  ) {
-    return c.text("invalid ttlSeconds", 400);
   }
   await c.env.HOME_REPORTER_KV.put(
     SERVER_STATUS_KEY,
     new Date().toISOString(),
-    { expirationTtl: ttlSeconds ?? HOME_REPORTER_DEFAULT_TTL_SECONDS },
+    {
+      expirationTtl:
+        parsed.data.ttlSeconds ?? HOME_REPORTER_DEFAULT_TTL_SECONDS,
+    },
   );
   return new Response(null, { status: 204 });
 });
@@ -246,16 +206,13 @@ homeReporterRoutes.post(STREAMING_URLS_PATH, async (c) => {
     return unauthorizedResponse(c, verification);
   }
   const body = parseJsonObject(verification.bodyText);
-  if (
-    body === null ||
-    !isStreamingSite(body.site) ||
-    !isStreamingUrlOrNull(body.url)
-  ) {
+  const parsed = body === null ? null : StreamingUrlsPostSchema.safeParse(body);
+  if (parsed === null || !parsed.success) {
     return c.text("invalid body", 400);
   }
   await c.env.HOME_REPORTER_KV.put(
-    STREAMING_URL_KEYS[body.site],
-    JSON.stringify(body.url),
+    STREAMING_URL_KEYS[parsed.data.site],
+    JSON.stringify(parsed.data.url),
   );
   return new Response(null, { status: 204 });
 });

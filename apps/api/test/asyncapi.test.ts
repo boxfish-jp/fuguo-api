@@ -51,7 +51,10 @@ type AsyncApiDocument = {
       string,
       {
         required: string[];
-        properties: Record<string, { type: string; enum?: string[] }>;
+        properties: Record<
+          string,
+          { type: string; enum?: string[]; const?: string }
+        >;
         additionalProperties: boolean;
       }
     >;
@@ -166,7 +169,7 @@ describe("GET /asyncapi.json", () => {
 
     expect(Object.keys(schema.properties).sort()).toEqual(mediaInfoFields);
     expect([...schema.required].sort()).toEqual(mediaInfoFields);
-    expect(schema.properties.type.enum).toEqual(["mediaInfo"]);
+    expect(schema.properties.type.const).toBe("mediaInfo");
     expect(schema.properties.kind.enum).toEqual(["anime", "music"]);
     expect(schema.properties.playbackStatus.enum).toEqual([
       "Playing",
@@ -213,7 +216,11 @@ describe("GET /asyncapi.json", () => {
       playbackStatus: ["Playing", "Paused", "Stopped", "playing", "Ended"],
     } as const;
 
-    for (const field of ["type", "kind", "playbackStatus"] as const) {
+    const acceptedType = probes.type.filter((candidate) =>
+      isMediaInfoMessage({ ...validMessage, type: candidate }),
+    );
+    expect(schema.properties.type.const, "type").toBe(acceptedType[0]);
+    for (const field of ["kind", "playbackStatus"] as const) {
       const accepted = probes[field].filter((candidate) =>
         isMediaInfoMessage({ ...validMessage, [field]: candidate }),
       );

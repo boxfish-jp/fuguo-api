@@ -18,13 +18,21 @@ export {
 } from "./home_reporter_limits";
 export { parseHttpUrl, toWebSocketUrl } from "./http_url";
 export { canonicalJsonString, parseJson, parseJsonObject } from "./json";
-export { isMediaInfoMessage, type MediaInfoMessage } from "./media_info";
+export {
+  isMediaInfoMessage,
+  type MediaInfoMessage,
+  MediaInfoMessageSchema,
+} from "./media_info";
 export {
   createReconnectingWebSocketConnection,
   type ReconnectingWebSocketConfig,
   type ReconnectingWebSocketConnection,
   type ReconnectingWebSocketSocket,
 } from "./reconnecting_websocket";
+export {
+  isStreamingInfoMessage,
+  type StreamingInfoMessage,
+} from "./streaming_info";
 export {
   isStreamingSite,
   STREAMING_SITES,

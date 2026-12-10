@@ -21,6 +21,10 @@ describe("isMediaInfoMessage", () => {
     expect(isMediaInfoMessage(validMessage)).toBe(true);
   });
 
+  it("追加フィールドがあっても通す", () => {
+    expect(isMediaInfoMessage({ ...validMessage, extra: "x" })).toBe(true);
+  });
+
   it("musicのメッセージを通す", () => {
     expect(
       isMediaInfoMessage({

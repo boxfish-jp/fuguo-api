@@ -333,6 +333,14 @@ describe("POST /api/streaming_urls", () => {
     ["長すぎるurl", { site: "niconico", url: `https://${"a".repeat(2048)}` }],
     ["url欠落", { site: "niconico" }],
     ["site欠落", { url: null }],
+    [
+      "ポート範囲外のurl",
+      { site: "niconico", url: "https://example.com:99999/watch/lv123" },
+    ],
+    [
+      "不正なIPv6のurl",
+      { site: "niconico", url: "https://[dead:beef]/watch/lv123" },
+    ],
   ])("%sなら400を返す", async (_name, body) => {
     const keyPair = createEd25519KeyPair();
     const { env, put } = createEnv(keyPair.publicKeyBase64);

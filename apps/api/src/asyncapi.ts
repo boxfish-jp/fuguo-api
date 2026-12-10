@@ -3,10 +3,20 @@ import {
   AUTO_RESPONSE_RESPONSE,
   HOME_REPORTER_SIGNATURE_HEADER,
   HOME_REPORTER_TIMESTAMP_HEADER,
+  MediaInfoMessageSchema,
   NOW_PLAYING_UPSTREAM_PATH,
   NOW_PLAYING_WS_PATH,
 } from "@fuguo-api/shared";
+import { z } from "zod";
 import { MAX_MEDIA_INFO_LENGTH_CHARS } from "./now_playing_core";
+
+const mediaInfoPayloadSchema: Record<string, unknown> = {
+  ...z.toJSONSchema(MediaInfoMessageSchema),
+  description:
+    "送受信するテキストJSONの形式。必須フィールド以外が含まれていても、そのまま保存・転送される。",
+  additionalProperties: true,
+};
+delete mediaInfoPayloadSchema.$schema;
 
 const mediaInfoMessage = {
   name: "mediaInfo",
@@ -121,41 +131,7 @@ export const asyncApiDocument = {
   },
   components: {
     schemas: {
-      MediaInfoMessage: {
-        type: "object",
-        description:
-          "送受信するテキストJSONの形式。必須フィールド以外が含まれていても、そのまま保存・転送される。",
-        required: [
-          "type",
-          "kind",
-          "title",
-          "episode",
-          "progress",
-          "duration",
-          "artist",
-          "album",
-          "artworkUrl",
-          "uri",
-          "playbackStatus",
-        ],
-        properties: {
-          type: { type: "string", enum: ["mediaInfo"] },
-          kind: { type: "string", enum: ["anime", "music"] },
-          title: { type: "string" },
-          episode: { type: "string" },
-          progress: { type: "number" },
-          duration: { type: "number" },
-          artist: { type: "string" },
-          album: { type: "string" },
-          artworkUrl: { type: "string" },
-          uri: { type: "string" },
-          playbackStatus: {
-            type: "string",
-            enum: ["Playing", "Paused", "Stopped"],
-          },
-        },
-        additionalProperties: true,
-      },
+      MediaInfoMessage: mediaInfoPayloadSchema,
     },
     securitySchemes: {
       homeReporterTimestamp: {

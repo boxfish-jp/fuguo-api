@@ -34,6 +34,10 @@ describe("isStreamingInfoMessage", () => {
     expect(isStreamingInfoMessage(validMessage)).toBe(true);
   });
 
+  it("追加フィールドがあっても通す", () => {
+    expect(isStreamingInfoMessage({ ...validMessage, extra: "x" })).toBe(true);
+  });
+
   it("streamIdが無くても通す", () => {
     expect(
       isStreamingInfoMessage({
