@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
 [vars]
-HOME_REPORTER_PUBLIC_KEY = ""
+HOME_REPORTER_PUBLIC_KEY = "MCowBQYDK2VwAyEAfRL4mTtrHgtc/Q1kzlpsS/Yr5qHeWezgT3vDDUwWi1k="
 
 [[kv_namespaces]]
 binding = "HOME_REPORTER_KV"
@@ -23,7 +23,7 @@ routes = []
 workers_dev = true
 
 [env.staging.vars]
-HOME_REPORTER_PUBLIC_KEY = ""
+HOME_REPORTER_PUBLIC_KEY = "MCowBQYDK2VwAyEAfRL4mTtrHgtc/Q1kzlpsS/Yr5qHeWezgT3vDDUwWi1k="
 
 [env.staging.triggers]
 crons = []
