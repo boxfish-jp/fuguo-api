@@ -1,64 +1,59 @@
 import {
-  type CloudflareKvConfig,
-  putKvValue,
-  readKvConfig,
-} from "./cloudflare_kv";
-import { SERVER_STATUS_KEY } from "./kv_keys";
+  HOME_REPORTER_DEFAULT_TTL_SECONDS,
+  HOME_REPORTER_MAX_TTL_SECONDS,
+  HOME_REPORTER_MIN_TTL_SECONDS,
+  readSafeIntegerEnv,
+  SERVER_STATUS_PATH,
+} from "@fuguo-api/shared";
+import type { HomeReporterClient } from "./home_reporter_client";
 
 const DEFAULT_INTERVAL_MS = 300_000;
-const DEFAULT_TTL_SECONDS = 600;
+const MIN_INTERVAL_MS = 1000;
+const MAX_INTERVAL_MS = 2_147_483_647;
 
 export type LivenessConfig = {
-  kv: CloudflareKvConfig;
+  client: HomeReporterClient;
   intervalMs: number;
   ttlSeconds: number;
 };
 
-const readSafeInteger = (
+export const readLivenessConfig = (
   env: NodeJS.ProcessEnv,
-  name: string,
-  fallback: number,
-): number => {
-  const raw = env[name];
-  if (raw === undefined || raw === "") {
-    return fallback;
-  }
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`${name} must be a safe integer`);
-  }
-  return value;
-};
-
-export const readLivenessConfig = (env: NodeJS.ProcessEnv): LivenessConfig => {
-  const kv = readKvConfig(env);
-  const intervalMs = readSafeInteger(
+  client: HomeReporterClient,
+): LivenessConfig => {
+  const intervalMs = readSafeIntegerEnv(
     env,
     "LIVENESS_INTERVAL_MS",
     DEFAULT_INTERVAL_MS,
   );
-  const ttlSeconds = readSafeInteger(
+  const ttlSeconds = readSafeIntegerEnv(
     env,
     "LIVENESS_TTL_SECONDS",
-    DEFAULT_TTL_SECONDS,
+    HOME_REPORTER_DEFAULT_TTL_SECONDS,
   );
-  if (intervalMs < 1000 || intervalMs > 2_147_483_647) {
-    throw new Error("LIVENESS_INTERVAL_MS must be between 1000 and 2147483647");
+  if (intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS) {
+    throw new Error(
+      `LIVENESS_INTERVAL_MS must be between ${MIN_INTERVAL_MS} and ${MAX_INTERVAL_MS}`,
+    );
   }
-  if (ttlSeconds < 60) {
-    throw new Error("LIVENESS_TTL_SECONDS must be at least 60");
+  if (
+    ttlSeconds < HOME_REPORTER_MIN_TTL_SECONDS ||
+    ttlSeconds > HOME_REPORTER_MAX_TTL_SECONDS
+  ) {
+    throw new Error(
+      `LIVENESS_TTL_SECONDS must be between ${HOME_REPORTER_MIN_TTL_SECONDS} and ${HOME_REPORTER_MAX_TTL_SECONDS}`,
+    );
   }
   if (intervalMs >= ttlSeconds * 1000) {
     throw new Error(
       "LIVENESS_INTERVAL_MS must be less than LIVENESS_TTL_SECONDS * 1000",
     );
   }
-  return { kv, intervalMs, ttlSeconds };
+  return { client, intervalMs, ttlSeconds };
 };
 
 export const startLivenessRecording = (
   config: LivenessConfig,
-  request: typeof fetch = fetch,
 ): (() => void) => {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -82,13 +77,11 @@ export const startLivenessRecording = (
     if (stopped) {
       return;
     }
-    void putKvValue(
-      config.kv,
-      SERVER_STATUS_KEY,
-      new Date().toISOString(),
-      config.ttlSeconds,
-      request,
-    )
+    void (async (): Promise<void> => {
+      await config.client.post(SERVER_STATUS_PATH, {
+        ttlSeconds: config.ttlSeconds,
+      });
+    })()
       .catch((error) => {
         console.error(error);
       })

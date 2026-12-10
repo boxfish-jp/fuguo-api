@@ -1,6 +1,6 @@
 # fuguo-api
 
-ふぐおに関する情報を返す公開 API と、その API が参照する宅内サーバーの生存記録と配信 URL を管理するリポジトリです。公開 API は Cloudflare Workers で動き、宅内サーバーは streamingkit の hub から配信情報を購読します。配信 URL は変化のたびに、生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに Cloudflare KV に記録します。公開 API はこの値を参照します。
+ふぐおに関する情報を返す公開 API のコードです。
 
 ## 動作環境
 
@@ -18,50 +18,77 @@
    pnpm install
    ```
 
-2. KV namespace を作成し、表示された ID を `apps/api/wrangler.toml` の `id` に設定します。
+2. wrangler にログインしていない場合は、先にログインします。KV namespace の作成とデプロイにはこのログイン（または権限のある API トークン）が必要です。
+
+   ```sh
+   pnpm --filter @fuguo-api/api exec wrangler login
+   ```
+
+3. KV namespace を作成し、表示された ID を `apps/api/wrangler.toml` の本番と staging 両方の `kv_namespaces` の `id` に設定します。
 
    ```sh
    pnpm --filter @fuguo-api/api exec wrangler kv namespace create HOME_REPORTER_KV
    ```
 
-3. `Workers KV Storage Write` 権限だけを持つ API トークンを作成します。
-
-4. `apps/home-reporter/.env` を作成し、手順 2 と 3 で取得した値を設定します。
+4. home-reporter → Worker 間の認証用に Ed25519 鍵ペアを生成します。秘密鍵は宅内サーバーにだけ置き、公開鍵だけを Worker の設定に登録します。
 
    ```sh
-   CLOUDFLARE_ACCOUNT_ID=<account id>
-   CLOUDFLARE_KV_NAMESPACE_ID=<namespace id>
-   CLOUDFLARE_API_TOKEN=<api token>
+   mkdir -p ~/.config/home-reporter
+   openssl genpkey -algorithm ED25519 -out ~/.config/home-reporter/home-reporter.key
+   openssl pkey -in ~/.config/home-reporter/home-reporter.key -pubout -outform DER | base64
    ```
 
-5. 宅内サーバーを起動します。
+   - 最後のコマンドの出力（SPKI DER の base64）を、`apps/api/wrangler.toml` の `[vars]` と `[env.staging.vars]` の両方の `HOME_REPORTER_PUBLIC_KEY` に設定します。公開鍵は秘密ではないのでリポジトリにコミットして構いません。
+   - 秘密鍵の置き場所を既定パス以外にする場合は、生成先をそのパスに変え、手順 6 で `HOME_REPORTER_PRIVATE_KEY_PATH` を設定してください。
+   - 設定したら必ずコミットして push してください。CI は main への push でリポジトリの `wrangler.toml` から再デプロイします。コミットしていないと、次回の CI デプロイで公開鍵が未設定に戻り、すべての書き込みと home-reporter からの WebSocket 接続が 401 になります。
 
-   ```sh
-   pnpm --filter @fuguo-api/home-reporter start
-   ```
-
-6. API をデプロイします。
+5. API をデプロイします。手順 4 で設定した公開鍵はこのときに反映されます（リポジトリにコミットした設定でデプロイしてください）。
 
    ```sh
    pnpm --filter @fuguo-api/api deploy
    ```
 
-## 生存記録と配信 URL の記録
+6. `apps/home-reporter/.env.example` をコピーして `apps/home-reporter/.env` を作り、デプロイ出力に表示された URL を `FUGUO_API_BASE_URL` に設定します。スキームとホスト名だけを指定してください（パスは付けられません）。例の `<subdomain>` は Cloudflare のサブドメインに置き換えます。
 
-home-reporter は streamingkit の hub へ接続し、配信 URL は `streaming_info` を受けるたびに KV の値と照合して変わっていれば記録し、生存記録は `LIVENESS_INTERVAL_MS`（既定 5 分）ごとに Cloudflare KV へ記録します。実装は [apps/home-reporter/src/liveness.ts](apps/home-reporter/src/liveness.ts) と [apps/home-reporter/src/streaming_urls.ts](apps/home-reporter/src/streaming_urls.ts) を参照してください。
+   ```sh
+   cp apps/home-reporter/.env.example apps/home-reporter/.env
+   ```
+
+   ```sh
+   FUGUO_API_BASE_URL=https://fuguo_api.<subdomain>.workers.dev
+   # 秘密鍵を既定パス以外に置く場合だけ設定
+   # HOME_REPORTER_PRIVATE_KEY_PATH=/path/to/home-reporter.key
+   ```
+
+7. 宅内サーバーを起動し、API に反映されていることを確認します。
+
+   ```sh
+   pnpm --filter @fuguo-api/home-reporter start
+   curl https://fuguo_api.<subdomain>.workers.dev/api/server_status
+   ```
+
+   `{"alive":true}` が返れば成功です。宅内サーバーの起動ログに `401: unauthorized` が出る場合は、公開鍵の設定か時計のずれ（許容範囲は 300 秒）を確認してください。
+
+## 記録
+
+home-reporter は streamingkit の hub から配信情報を受け取り、Worker の書き込みエンドポイント経由で記録します。パラメータとエラーコードは [API](#api) のドキュメントを参照してください。
+
+## now_playing メディア情報の配信
+
+WebSocket の仕様は `/asyncapi.json` の AsyncAPI ドキュメントを参照してください。購読用エンドポイントは `wss://<api>/api/now_playing/ws` です。`<api>` は `FUGUO_API_BASE_URL` のホスト名で、例えば次のコマンドで接続できます。
+
+```sh
+npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/now_playing/ws
+```
 
 ## Nix での起動
 
-`nix run` で宅内サーバーを起動できます。`apps/home-reporter/.env` は自動では読まれないため、環境変数はシェルから渡します。
+`nix run` で宅内サーバーを起動できます。`apps/home-reporter/.env` は自動では読まれないため、環境変数はシェルから渡します。秘密鍵は既定パス（`~/.config/home-reporter/home-reporter.key`）に置くか、`HOME_REPORTER_PRIVATE_KEY_PATH` でパスを指定してください。
 
 ```sh
-export CLOUDFLARE_ACCOUNT_ID=YOUR_ACCOUNT_ID
-export CLOUDFLARE_KV_NAMESPACE_ID=YOUR_NAMESPACE_ID
-export CLOUDFLARE_API_TOKEN=YOUR_API_TOKEN
+export FUGUO_API_BASE_URL=https://fuguo_api.<subdomain>.workers.dev
 nix run .#home-reporter
 ```
-
-`YOUR_*` は手元の値に置き換えます。
 
 `nix build` で実行ファイルを取り出せます。上の export を済ませたシェルで実行します。
 
@@ -72,7 +99,7 @@ nix build .#home-reporter
 
 ### home-manager
 
-flake の input にこのリポジトリを追加し、ユーザーサービスとして常駐させます。次の例の `x86_64-linux` は動作環境に合わせて変えてください。`home.stateVersion` は home-manager を使い始めたリリースに合わせます（この例は `26.11`）。
+flake の input にこのリポジトリを追加し、ユーザーサービスとして登録します。次の例の `x86_64-linux` は動作環境に合わせて変えてください。`home.stateVersion` は home-manager を使い始めたリリースに合わせます（この例は `26.11`）。
 
 ```nix
 {
@@ -102,9 +129,12 @@ flake の input にこのリポジトリを追加し、ユーザーサービス�
 
             services.home-reporter = {
               enable = true;
-              environmentFile = "/run/secrets/home-reporter.env";
+              # environmentFile は任意です。追加の環境変数が要る場合だけ指定します。
+              # environmentFile = "/run/secrets/home-reporter.env";
               intervalMs = 300000;
               ttlSeconds = 600;
+              apiUrl = "https://fuguo_api.<subdomain>.workers.dev";
+              privateKeyFile = "/home/<name>/.config/home-reporter/home-reporter.key";
             };
           }
         ];
@@ -119,79 +149,51 @@ flake の input にこのリポジトリを追加し、ユーザーサービス�
 home-manager switch --flake .#<name>
 ```
 
-`<name>` はユーザー名に置き換えます。`environmentFile` には `CLOUDFLARE_*` を KEY=VALUE 形式で書いたファイルを指定します。ファイルの所有者をサービス実行ユーザーにし、`chmod 600` で保護します（例: `chown <name> /run/secrets/home-reporter.env && chmod 600 /run/secrets/home-reporter.env`）。`environmentFile` は文字列で指定し、path literal は使わないでください。
+- `<name>` はユーザー名に置き換えます。`privateKeyFile` には秘密鍵ファイルの絶対パスを指定します（`~` は展開されません。未設定の場合は `~/.config/home-reporter/home-reporter.key` が使われます）。
+- `environmentFile` は任意です。使う場合は文字列で指定し、path literal は使わないでください。
+- `intervalMs` は記録の間隔、`ttlSeconds` は記録の失効秒に対応します。`intervalMs < ttlSeconds * 1000` を満たす必要があります。
+- `apiUrl` は `FUGUO_API_BASE_URL` に対応します。
+- `streamingKitHubUrl` は `STREAMING_KIT_HUB_URL` に対応します。
 
-`intervalMs` は KV への書き込み間隔、`ttlSeconds` は書き込む値の失効秒に対応します。上は既定値で、`intervalMs < ttlSeconds * 1000` を満たす必要があります。`streamingKitHubUrl` は `STREAMING_KIT_HUB_URL` に対応し、既定値は `http://localhost:8888` です。
-
-ユーザーサービスはログイン中しか動きません。常駐させるには linger を有効にします。NixOS では `users.users.<name>.linger = true;`、NixOS 以外では `loginctl enable-linger <name>` を設定します。
+ユーザーサービスはログイン中しか動きません。
 
 ## 設定
 
 | 変数 | 必須 | 説明 |
 | --- | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID` | はい | KV を所有するアカウント ID |
-| `CLOUDFLARE_KV_NAMESPACE_ID` | はい | 生存記録と配信 URL を書く namespace ID |
-| `CLOUDFLARE_API_TOKEN` | はい | `Workers KV Storage Write` 権限のトークン |
-| `LIVENESS_INTERVAL_MS` | いいえ | KV への書き込み間隔（既定 300000） |
-| `LIVENESS_TTL_SECONDS` | いいえ | KV に書き込む値の失効秒（既定 600） |
+| `FUGUO_API_BASE_URL` | はい | Worker API のスキームとホスト名（パスなし、例 `https://fuguo_api.<subdomain>.workers.dev`） |
+| `HOME_REPORTER_PRIVATE_KEY_PATH` | いいえ | Ed25519 秘密鍵ファイルのパス（既定 `~/.config/home-reporter/home-reporter.key`） |
+| `LIVENESS_INTERVAL_MS` | いいえ | 記録の間隔（既定 300000） |
+| `LIVENESS_TTL_SECONDS` | いいえ | 記録の失効秒（既定 600） |
 | `STREAMING_KIT_HUB_URL` | いいえ | streamingkit hub の URL（既定 `http://localhost:8888`）。http または https のみ |
 
 ## API
 
-API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。
+REST API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket エンドポイントの仕様は `/asyncapi.json` の AsyncAPI スキーマで確認できます。
 
 ## CI/CD
 
-GitHub Actions で lint・型検査・テストを実行し、ブランチに応じて API をデプロイします（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
-
-- `main` / `dev` への push と pull request で `lint`・`typecheck`・`test` が走ります。
-- `main` への push は本番 API、`dev` への push はテスト環境（staging）へデプロイします。
-
-ローカルでも同じチェックを実行できます。
-
-```sh
-nix run .#lint
-nix run .#typecheck
-nix run .#test
-```
+`main` への push で本番 API、`dev` への push で staging へデプロイします（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
 
 デプロイには次のシークレットが必要です。リポジトリ全体、または `production` / `staging` 環境に登録します。
 
 | シークレット | 説明 |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Workers をデプロイする権限（例: `Workers Scripts:Edit`）を持つ API トークン。セットアップで作る KV 書き込み用トークンとは別に用意します。 |
+| `CLOUDFLARE_API_TOKEN` | Workers をデプロイする権限（例: `Workers Scripts:Edit`）を持つ API トークン |
 | `CLOUDFLARE_ACCOUNT_ID` | デプロイ先の Cloudflare アカウント ID |
 
-`production` / `staging` environment を使う場合は、environment secret を登録する前に GitHub で environment を作成してください。`dev` ブランチはまだ無いため、staging へのデプロイを始めるときに作成します。pull request ではデプロイは実行されません。
+staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照し、専用の namespace は作りません。そのため staging 経由の書き込みも本番データを変えます。CLI やダッシュボードからの書き込みも本番データを変更します。now_playing の最新値は本番と staging で別々に保存されます。
 
-environment secret を `production` / `staging` で分ける場合、staging の `CLOUDFLARE_ACCOUNT_ID` は production と同じアカウントを指してください。KV namespace はアカウント単位で、staging Worker は本番 KV を bind するためです。
+namespace を分離する場合は、別の title で staging 用の namespace を作成し、その ID を `apps/api/wrangler.toml` の `[env.staging]` の `kv_namespaces` の `id` に設定して、staging をデプロイし直してください。
 
-staging 環境は本番と同じ KV namespace（`HOME_REPORTER_KV`）を参照します。専用の namespace は作りません。API は KV を読むだけで、home-reporter の書き込み先も本番 namespace なので、本番のデータをそのまま参照できます。
+staging 用 home-reporter は、本番の `apps/home-reporter/.env` とは別の env ファイルを作り、`FUGUO_API_BASE_URL` だけを staging Worker の URL に変えて起動します。通常の `start` は本番の `.env` を読むため、専用ファイルを指定してください。`pnpm --filter` は `apps/home-reporter` で実行されるため、`.env.staging` はそのディレクトリからの相対パスです。
 
-ただし staging の binding は本番 KV を指すため、CLI やダッシュボードからの書き込み操作は本番データを変更します。例えば `pnpm --filter @fuguo-api/api exec wrangler kv key put --env staging --binding HOME_REPORTER_KV <KEY> <VALUE>` は staging の設定で本番 KV に書き込みます。配信 URL や生存記録を書き換えるテストも同様です。
+```sh
+cp apps/home-reporter/.env apps/home-reporter/.env.staging
+# .env.staging の FUGUO_API_BASE_URL を staging Worker の URL に変えてください
+pnpm --filter @fuguo-api/home-reporter exec node --env-file=.env.staging --import tsx src/index.ts
+```
 
-namespace を分離する場合は、次の手順で行います。
+home-manager モジュールは home-reporter を1つだけ定義するため、この例では2インスタンス目を設定できません。
 
-1. staging 用 namespace を作成します。`wrangler kv namespace create` の title は既存の namespace と重複できないため、別の title を付けます。このコマンドには `pnpm install` 済みの環境と、`CLOUDFLARE_ACCOUNT_ID`、セットアップ手順 3 の `Workers KV Storage Write` 権限のトークン（または `wrangler login`）が必要です。
-
-   ```sh
-   pnpm --filter @fuguo-api/api exec wrangler kv namespace create HOME_REPORTER_KV_STAGING
-   ```
-
-2. 返ってきた ID を `apps/api/wrangler.toml` の `[env.staging]` にある `kv_namespaces` の `id` に設定し、staging をデプロイし直します。
-
-   ```sh
-   pnpm --filter @fuguo-api/api exec wrangler deploy --env staging
-   ```
-
-3. staging 用 home-reporter を別途動かします。staging 用インスタンス専用の `apps/home-reporter/.env.staging` を作成します。本番の `apps/home-reporter/.env` をコピーし、`CLOUDFLARE_KV_NAMESPACE_ID` だけ staging の ID に変えてください（`CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_KV_NAMESPACE_ID` / `CLOUDFLARE_API_TOKEN` の3変数はセットアップ手順 4 の値が必要です）。本番の `apps/home-reporter/.env` は変更しないでください。本番の `start` スクリプトは `--env-file-if-exists=.env` を使うため、staging 用は専用ファイルを `--env-file` で指定して起動します（`pnpm --filter` の exec は `apps/home-reporter` で実行されるため、`.env.staging` はそのディレクトリからの相対パスです）。
-
-   ```sh
-   pnpm --filter @fuguo-api/home-reporter exec node --env-file=.env.staging --import tsx src/index.ts
-   ```
-
-   home-manager モジュールは home-reporter を1つだけ定義するため、既存の home-manager 節の例では2インスタンス目を設定できません。
-
-**注意:** 本番 home-reporter は本番 namespace のまま維持してください。唯一の home-reporter を staging 用に切り替えると、本番 API が読む namespace への書き込みが止まります。生存記録は TTL（既定 600 秒、`LIVENESS_TTL_SECONDS` で変更可、home-manager では `ttlSeconds`）で失効します。配信 URL の値には TTL がありませんが、生存記録がない間は API が null を返します。
-
-`[env.staging]` は `main` や `compatibility_date`、`routes` などトップレベルの設定を継承しますが、`kv_namespaces` や `vars` などの binding は継承されないため明示的に書く必要があります。`routes = []` は、将来本番に custom domain を追加したときに staging が同じ route を引き継がないようにするための設定です。詳しくは [Wrangler の設定](https://developers.cloudflare.com/workers/wrangler/configuration/#environments) を参照してください。
+**注意:** 本番 home-reporter は本番 API のまま維持してください。唯一の home-reporter を staging API 向けに切り替えると、本番 API への書き込みが止まります。稼働状態の記録が失効すると、配信 URL の API は null を返します。

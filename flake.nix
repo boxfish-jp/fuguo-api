@@ -28,7 +28,7 @@
         node = pkgs.nodejs_24;
         pnpm = pkgs.pnpm_11;
         src = ./.;
-        depsHash = "sha256-XGUUttF4kADzGKeR3P+y6k940lo2WyFWCqGKZ59dApU=";
+        depsHash = "sha256-TUKEleqZVnnfncq/ZCoS/hWg/864w1uOXtCJKo99rlU=";
         deps = nix-node-build.lib.mkNodeDeps {
           inherit
             pkgs

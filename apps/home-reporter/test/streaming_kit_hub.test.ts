@@ -1,9 +1,8 @@
 import customParser from "socket.io-msgpack-parser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  isStreamingInfoMessage,
   readStreamingKitHubUrl,
-  subscribeToStreamingInfo,
+  subscribeToHubMessages,
 } from "../src/streaming_kit_hub";
 
 const mocks = vi.hoisted(() => {
@@ -26,14 +25,6 @@ const mocks = vi.hoisted(() => {
 vi.mock("socket.io-client", () => ({
   io: mocks.io,
 }));
-
-const validMessage = {
-  type: "streaming_info",
-  site: "niconico",
-  isStreaming: true,
-  wasStreaming: false,
-  streamId: "lv351748501",
-};
 
 describe("readStreamingKitHubUrl", () => {
   it("未設定ならlocalhostを返す", () => {
@@ -64,40 +55,7 @@ describe("readStreamingKitHubUrl", () => {
   );
 });
 
-describe("isStreamingInfoMessage", () => {
-  it("全フィールドが正しいメッセージを通す", () => {
-    expect(isStreamingInfoMessage(validMessage)).toBe(true);
-  });
-
-  it("streamIdが無くても通す", () => {
-    expect(
-      isStreamingInfoMessage({
-        type: "streaming_info",
-        site: "youtube",
-        isStreaming: false,
-        wasStreaming: true,
-      }),
-    ).toBe(true);
-  });
-
-  it.each([
-    ["null", null],
-    ["配列", []],
-    ["typeが違う", { ...validMessage, type: "other" }],
-    ["siteが違う", { ...validMessage, site: "twitch" }],
-    ["isStreamingが真偽値でない", { ...validMessage, isStreaming: "true" }],
-    [
-      "wasStreamingが欠落",
-      { type: "streaming_info", site: "niconico", isStreaming: true },
-    ],
-    ["wasStreamingが真偽値でない", { ...validMessage, wasStreaming: "false" }],
-    ["streamIdが文字列でない", { ...validMessage, streamId: 1 }],
-  ])("%sメッセージを弾く", (_name, value) => {
-    expect(isStreamingInfoMessage(value)).toBe(false);
-  });
-});
-
-describe("subscribeToStreamingInfo", () => {
+describe("subscribeToHubMessages", () => {
   beforeEach(() => {
     mocks.io.mockClear();
     mocks.socket.on.mockClear();
@@ -111,7 +69,7 @@ describe("subscribeToStreamingInfo", () => {
   });
 
   it("ioにhubUrlとpathとparserとtransportsを渡す", () => {
-    const unsubscribe = subscribeToStreamingInfo(
+    const unsubscribe = subscribeToHubMessages(
       "http://hub.example:8888",
       vi.fn(),
     );
@@ -125,46 +83,25 @@ describe("subscribeToStreamingInfo", () => {
     unsubscribe();
   });
 
-  it("正しいstreaming_infoだけコールバックに渡す", () => {
-    const onStreamingInfo = vi.fn();
-    const unsubscribe = subscribeToStreamingInfo(
+  it("messageをそのままコールバックに渡す", () => {
+    const onMessage = vi.fn();
+    const unsubscribe = subscribeToHubMessages(
       "http://hub.example:8888",
-      onStreamingInfo,
+      onMessage,
     );
     const handleMessage = mocks.handlers.get("message");
+    const message = { type: "anything", value: 1 };
 
-    handleMessage?.(validMessage);
+    handleMessage?.(message);
 
-    expect(onStreamingInfo).toHaveBeenCalledWith(validMessage);
-
-    unsubscribe();
-  });
-
-  it.each([
-    [
-      "wasStreamingが欠落",
-      { type: "streaming_info", site: "niconico", isStreaming: true },
-    ],
-    ["wasStreamingが真偽値でない", { ...validMessage, wasStreaming: "false" }],
-    ["streamIdが文字列でない", { ...validMessage, streamId: 1 }],
-  ])("%sメッセージをコールバックに渡さない", (_name, invalidMessage) => {
-    const onStreamingInfo = vi.fn();
-    const unsubscribe = subscribeToStreamingInfo(
-      "http://hub.example:8888",
-      onStreamingInfo,
-    );
-    const handleMessage = mocks.handlers.get("message");
-
-    handleMessage?.(invalidMessage);
-
-    expect(onStreamingInfo).not.toHaveBeenCalled();
+    expect(onMessage).toHaveBeenCalledWith(message);
 
     unsubscribe();
   });
 
   it("connect_errorはerror.messageだけをconsole.errorに出す", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const unsubscribe = subscribeToStreamingInfo(
+    const unsubscribe = subscribeToHubMessages(
       "http://hub.example:8888",
       vi.fn(),
     );
@@ -179,7 +116,7 @@ describe("subscribeToStreamingInfo", () => {
 
   it("disconnectでonDisconnectを呼ぶ", () => {
     const onDisconnect = vi.fn();
-    const unsubscribe = subscribeToStreamingInfo(
+    const unsubscribe = subscribeToHubMessages(
       "http://hub.example:8888",
       vi.fn(),
       onDisconnect,
@@ -194,7 +131,7 @@ describe("subscribeToStreamingInfo", () => {
   });
 
   it("解除関数がmessageとconnect_errorとdisconnectのoffとsocket.disconnectを呼ぶ", () => {
-    const unsubscribe = subscribeToStreamingInfo(
+    const unsubscribe = subscribeToHubMessages(
       "http://hub.example:8888",
       vi.fn(),
     );

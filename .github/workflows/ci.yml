@@ -35,6 +35,9 @@ jobs:
       - name: Run test
         run: nix run .#test
 
+      - name: Build home-reporter
+        run: nix build .#home-reporter
+
   deploy:
     name: deploy
     needs: check

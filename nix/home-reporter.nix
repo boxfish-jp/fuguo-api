@@ -15,7 +15,10 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = ../.;
 
-  pnpmWorkspaces = [ "@fuguo-api/home-reporter" ];
+  pnpmWorkspaces = [
+    "@fuguo-api/home-reporter"
+    "@fuguo-api/shared"
+  ];
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs)
@@ -26,7 +29,7 @@ stdenv.mkDerivation (finalAttrs: {
       ;
     pnpm = pnpm_11;
     fetcherVersion = 4;
-    hash = "sha256-9jnDJNSrzhmjcJB9b+KuZHlDwjlnnEGpLwCnCBHipo4=";
+    hash = "sha256-Q8LMyUe2QnNof22MExeK4Hpg9rNQhwhJ7qkrzEn3Y+4=";
   };
 
   nativeBuildInputs = [
