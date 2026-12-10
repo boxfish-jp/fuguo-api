@@ -1,14 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  closeSocket,
+  configureAutoResponse,
   NOW_PLAYING_UPSTREAM_PATH,
   NOW_PLAYING_WS_PATH,
 } from "@fuguo-api/shared";
 import type { Bindings } from "../env";
-import {
-  closeSocket,
-  configureAutoResponse,
-  NowPlayingCore,
-} from "../now_playing_core";
+import { NowPlayingCore } from "../now_playing_core";
 
 const UPSTREAM_TAG = "upstream";
 const VIEWER_TAG = "viewer";
@@ -59,7 +57,7 @@ export class NowPlaying extends DurableObject<Bindings> {
     }
     if (pathname === NOW_PLAYING_WS_PATH) {
       const { client, server } = acceptSocket(this.ctx, VIEWER_TAG);
-      // snapshot 送信と publish の直列化は Durable Object の input gate に依存する
+      // snapshot送信とpublishの直列化はDOのinput gateに依存する: https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/#understand-how-input-and-output-gates-work
       await this._core.sendLatest(server);
       return new Response(null, { status: 101, webSocket: client });
     }

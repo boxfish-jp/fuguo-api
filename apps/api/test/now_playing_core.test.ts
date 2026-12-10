@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  closeSocket,
-  configureAutoResponse,
-  isSendableCloseCode,
   MEDIA_KEY,
   type MediaSocket,
   NowPlayingCore,
@@ -266,61 +263,5 @@ describe("NowPlayingCore.publish", () => {
 
     expect(healthy.send).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("isSendableCloseCode", () => {
-  it.each([1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011, 3000, 4999])(
-    "%iは送信できる",
-    (code) => {
-      expect(isSendableCloseCode(code)).toBe(true);
-    },
-  );
-
-  it.each([1004, 1005, 1006, 1012, 1015, 2999, 5000])(
-    "%iは送信できない",
-    (code) => {
-      expect(isSendableCloseCode(code)).toBe(false);
-    },
-  );
-});
-
-describe("closeSocket", () => {
-  const createSocket = () => {
-    const close = vi.fn<(code?: number, reason?: string) => void>();
-    return { socket: { close }, close };
-  };
-
-  it.each([1000, 1011, 3000, 4999])(
-    "送信できるcode %iはcodeとreasonで閉じる",
-    (code) => {
-      const { socket, close } = createSocket();
-
-      closeSocket(socket, code, "bye");
-
-      expect(close).toHaveBeenCalledWith(code, "bye");
-    },
-  );
-
-  it.each([1005, 1006, 1012, 5000])(
-    "送信できないcode %iはcodeなしで閉じる",
-    (code) => {
-      const { socket, close } = createSocket();
-
-      closeSocket(socket, code, "bye");
-
-      expect(close).toHaveBeenCalledWith();
-    },
-  );
-});
-
-describe("configureAutoResponse", () => {
-  it("ping/pongの組を設定する", () => {
-    const setWebSocketAutoResponse =
-      vi.fn<(request: string, response: string) => void>();
-
-    configureAutoResponse({ setWebSocketAutoResponse });
-
-    expect(setWebSocketAutoResponse).toHaveBeenCalledWith("ping", "pong");
   });
 });

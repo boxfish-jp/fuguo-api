@@ -2,12 +2,11 @@ import type { MediaInfoMessage } from "@fuguo-api/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import type { HomeReporterClient } from "../src/home_reporter_client";
+import type { SubscribeToMediaInfo } from "../src/media_info_subscription";
 import {
   type CreateNowPlayingSocket,
-  nowPlayingUpstreamUrl,
   startNowPlayingPublishing,
 } from "../src/now_playing_publisher";
-import type { SubscribeToMediaInfo } from "../src/streaming_kit_hub";
 
 const signedHeaders = {
   "X-Home-Timestamp": "1800000000",
@@ -96,32 +95,6 @@ const createHarness = () => {
     latest: () => sockets[sockets.length - 1],
   };
 };
-
-describe("nowPlayingUpstreamUrl", () => {
-  it("httpのベースURLをwsに変換する", () => {
-    expect(nowPlayingUpstreamUrl("http://api.example")).toBe(
-      "ws://api.example/api/now_playing/upstream",
-    );
-  });
-
-  it("httpsのベースURLをwssに変換する", () => {
-    expect(nowPlayingUpstreamUrl("https://api.example")).toBe(
-      "wss://api.example/api/now_playing/upstream",
-    );
-  });
-
-  it("末尾スラッシュを二重にしない", () => {
-    expect(nowPlayingUpstreamUrl("http://api.example/")).toBe(
-      "ws://api.example/api/now_playing/upstream",
-    );
-  });
-
-  it("ベースURLのパスは使わずホスト直下へ繋ぐ", () => {
-    expect(nowPlayingUpstreamUrl("https://api.example/fuguo")).toBe(
-      "wss://api.example/api/now_playing/upstream",
-    );
-  });
-});
 
 describe("startNowPlayingPublishing", () => {
   beforeEach(() => {

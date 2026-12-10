@@ -1,11 +1,14 @@
-import { formatHomeReporterSignedPayload } from "@fuguo-api/shared";
+import {
+  formatHomeReporterSignedPayload,
+  HOME_REPORTER_SIGNATURE_HEADER,
+  HOME_REPORTER_TIMESTAMP_HEADER,
+} from "@fuguo-api/shared";
 
 export type VerifyHomeReporterSignatureInput = {
   method: string;
   path: string;
   bodyText: string;
-  timestamp: string | undefined;
-  signature: string | undefined;
+  headers: { get(name: string): string | null };
   publicKeyBase64: string;
   maxAgeSeconds: number;
   nowSeconds?: number;
@@ -43,21 +46,25 @@ const homeReporterSignedPayload = async (
 export const verifyHomeReporterSignature = async (
   input: VerifyHomeReporterSignatureInput,
 ): Promise<boolean> => {
+  const timestamp =
+    input.headers.get(HOME_REPORTER_TIMESTAMP_HEADER) ?? undefined;
+  const signatureHeader =
+    input.headers.get(HOME_REPORTER_SIGNATURE_HEADER) ?? undefined;
   if (!input.publicKeyBase64) {
     return false;
   }
   if (
-    input.timestamp === undefined ||
-    input.timestamp === "" ||
-    input.signature === undefined ||
-    input.signature === ""
+    timestamp === undefined ||
+    timestamp === "" ||
+    signatureHeader === undefined ||
+    signatureHeader === ""
   ) {
     return false;
   }
-  if (!/^\d+$/.test(input.timestamp)) {
+  if (!/^\d+$/.test(timestamp)) {
     return false;
   }
-  const timestampSeconds = Number(input.timestamp);
+  const timestampSeconds = Number(timestamp);
   if (!Number.isSafeInteger(timestampSeconds)) {
     return false;
   }
@@ -66,7 +73,7 @@ export const verifyHomeReporterSignature = async (
     return false;
   }
   const der = decodeBase64(input.publicKeyBase64);
-  const signature = decodeBase64(input.signature);
+  const signature = decodeBase64(signatureHeader);
   if (der === null || signature === null) {
     return false;
   }
@@ -81,7 +88,7 @@ export const verifyHomeReporterSignature = async (
     const payload = await homeReporterSignedPayload(
       input.method,
       input.path,
-      input.timestamp,
+      timestamp,
       input.bodyText,
     );
     return await crypto.subtle.verify(

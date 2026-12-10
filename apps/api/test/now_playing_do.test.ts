@@ -1,15 +1,13 @@
 import {
+  AUTO_RESPONSE_REQUEST,
+  AUTO_RESPONSE_RESPONSE,
   NOW_PLAYING_UPSTREAM_PATH,
   NOW_PLAYING_WS_PATH,
 } from "@fuguo-api/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NowPlaying } from "../src/durable_objects/now_playing";
 import type { Bindings } from "../src/env";
-import {
-  AUTO_RESPONSE_REQUEST,
-  AUTO_RESPONSE_RESPONSE,
-  MEDIA_KEY,
-} from "../src/now_playing_core";
+import { MEDIA_KEY } from "../src/now_playing_core";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class DurableObject {

@@ -4,6 +4,7 @@ import {
   type KeyObject,
   sign,
 } from "node:crypto";
+import { formatHomeReporterSignedPayload } from "@fuguo-api/shared";
 
 export type Ed25519KeyPair = {
   privateKey: KeyObject;
@@ -34,7 +35,12 @@ export const signHomeReporterRequest = (
   headers: Record<string, string>;
 } => {
   const digest = createHash("sha256").update(bodyText).digest("hex");
-  const payload = `${method}\n${path}\n${timestamp}\n${digest}`;
+  const payload = formatHomeReporterSignedPayload(
+    method,
+    path,
+    timestamp,
+    digest,
+  );
   const signature = sign(null, Buffer.from(payload), privateKey).toString(
     "base64",
   );

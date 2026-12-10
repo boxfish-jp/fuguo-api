@@ -1,3 +1,7 @@
+import {
+  HOME_REPORTER_SIGNATURE_HEADER,
+  HOME_REPORTER_TIMESTAMP_HEADER,
+} from "@fuguo-api/shared";
 import { describe, expect, it } from "vitest";
 import { verifyHomeReporterSignature } from "../src/verify_home_reporter_signature";
 import {
@@ -6,6 +10,20 @@ import {
 } from "./home_reporter_helpers";
 
 const nowSeconds = 1_800_000_000;
+
+const headersWith = (
+  timestamp: string | undefined,
+  signature: string | undefined,
+): Headers => {
+  const headers = new Headers();
+  if (timestamp !== undefined) {
+    headers.set(HOME_REPORTER_TIMESTAMP_HEADER, timestamp);
+  }
+  if (signature !== undefined) {
+    headers.set(HOME_REPORTER_SIGNATURE_HEADER, signature);
+  }
+  return headers;
+};
 
 const createSignedInput = () => {
   const keyPair = createEd25519KeyPair();
@@ -20,12 +38,13 @@ const createSignedInput = () => {
   return {
     keyPair,
     bodyText,
+    timestamp: signed.timestamp,
+    signature: signed.signature,
     input: {
       method: "POST",
       path: "/api/server_status",
       bodyText,
-      timestamp: signed.timestamp,
-      signature: signed.signature,
+      headers: new Headers(signed.headers),
       publicKeyBase64: keyPair.publicKeyBase64,
       maxAgeSeconds: 300,
       nowSeconds,
@@ -80,7 +99,7 @@ describe("verifyHomeReporterSignature", () => {
   });
 
   it("別鍵で署名すると失敗する", async () => {
-    const { input } = createSignedInput();
+    const { input, timestamp } = createSignedInput();
     const other = createEd25519KeyPair();
     const signed = signHomeReporterRequest(
       other.privateKey,
@@ -93,7 +112,7 @@ describe("verifyHomeReporterSignature", () => {
     expect(
       await verifyHomeReporterSignature({
         ...input,
-        signature: signed.signature,
+        headers: headersWith(timestamp, signed.signature),
       }),
     ).toBe(false);
   });
@@ -107,22 +126,50 @@ describe("verifyHomeReporterSignature", () => {
   });
 
   it("ヘッダが欠落・不正なら失敗する", async () => {
-    const { input } = createSignedInput();
+    const { input, timestamp, signature } = createSignedInput();
 
     expect(
-      await verifyHomeReporterSignature({ ...input, timestamp: undefined }),
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith(undefined, signature),
+      }),
     ).toBe(false);
     expect(
-      await verifyHomeReporterSignature({ ...input, signature: undefined }),
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith(timestamp, undefined),
+      }),
     ).toBe(false);
     expect(
-      await verifyHomeReporterSignature({ ...input, timestamp: "abc" }),
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith("abc", signature),
+      }),
     ).toBe(false);
     expect(
-      await verifyHomeReporterSignature({ ...input, signature: "!!!" }),
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith(timestamp, "!!!"),
+      }),
     ).toBe(false);
     expect(
       await verifyHomeReporterSignature({ ...input, publicKeyBase64: "!!!" }),
+    ).toBe(false);
+  });
+
+  it("署名ヘッダが無ければ失敗する", async () => {
+    const keyPair = createEd25519KeyPair();
+
+    expect(
+      await verifyHomeReporterSignature({
+        method: "POST",
+        path: "/api/server_status",
+        bodyText: "{}",
+        headers: new Headers(),
+        publicKeyBase64: keyPair.publicKeyBase64,
+        maxAgeSeconds: 300,
+        nowSeconds,
+      }),
     ).toBe(false);
   });
 
@@ -167,8 +214,7 @@ describe("verifyHomeReporterSignature", () => {
       method: "GET",
       path: "/api/now_playing/upstream",
       bodyText: "",
-      timestamp: signed.timestamp,
-      signature: signed.signature,
+      headers: new Headers(signed.headers),
       publicKeyBase64: keyPair.publicKeyBase64,
       maxAgeSeconds: 60,
     };
@@ -199,18 +245,24 @@ describe("verifyHomeReporterSignature", () => {
   });
 
   it("負数や桁数が不正なタイムスタンプは失敗する", async () => {
-    const { input } = createSignedInput();
+    const { input, signature } = createSignedInput();
 
     expect(
-      await verifyHomeReporterSignature({ ...input, timestamp: "-1" }),
-    ).toBe(false);
-    expect(
-      await verifyHomeReporterSignature({ ...input, timestamp: "1.5" }),
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith("-1", signature),
+      }),
     ).toBe(false);
     expect(
       await verifyHomeReporterSignature({
         ...input,
-        timestamp: "999999999999999999999",
+        headers: headersWith("1.5", signature),
+      }),
+    ).toBe(false);
+    expect(
+      await verifyHomeReporterSignature({
+        ...input,
+        headers: headersWith("999999999999999999999", signature),
       }),
     ).toBe(false);
   });
@@ -230,8 +282,7 @@ describe("verifyHomeReporterSignature", () => {
         method: "GET",
         path: "/api/now_playing/upstream",
         bodyText: "",
-        timestamp: signed.timestamp,
-        signature: signed.signature,
+        headers: new Headers(signed.headers),
         publicKeyBase64: keyPair.publicKeyBase64,
         maxAgeSeconds: 60,
         nowSeconds,

@@ -1,6 +1,4 @@
 import {
-  HOME_REPORTER_SIGNATURE_HEADER,
-  HOME_REPORTER_TIMESTAMP_HEADER,
   NOW_PLAYING_UPSTREAM_PATH,
   NOW_PLAYING_WS_PATH,
 } from "@fuguo-api/shared";
@@ -30,8 +28,7 @@ nowPlayingRoutes.get(NOW_PLAYING_UPSTREAM_PATH, async (c) => {
     method: c.req.method,
     path: NOW_PLAYING_UPSTREAM_PATH,
     bodyText: "",
-    timestamp: c.req.header(HOME_REPORTER_TIMESTAMP_HEADER),
-    signature: c.req.header(HOME_REPORTER_SIGNATURE_HEADER),
+    headers: c.req.raw.headers,
     publicKeyBase64: c.env.HOME_REPORTER_PUBLIC_KEY,
     maxAgeSeconds: UPSTREAM_MAX_AGE_SECONDS,
   });

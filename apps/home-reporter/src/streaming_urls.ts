@@ -1,12 +1,17 @@
-import { STREAMING_URLS_PATH } from "@fuguo-api/shared";
+import {
+  type ManagedSubscription,
+  STREAMING_SITES,
+  STREAMING_URLS_PATH,
+  type StreamingSite,
+  startManagedSubscription,
+} from "@fuguo-api/shared";
 import type { HomeReporterClient } from "./home_reporter_client";
 import {
-  readStreamingKitHubUrl,
   type StreamingInfoMessage,
-  type StreamingSite,
   type SubscribeToStreamingInfo,
   subscribeToStreamingInfo,
-} from "./streaming_kit_hub";
+} from "./streaming_info";
+import { readStreamingKitHubUrl } from "./streaming_kit_hub";
 
 const STREAM_URL_BUILDERS: Record<StreamingSite, (streamId: string) => string> =
   {
@@ -38,7 +43,7 @@ export const startStreamingUrlsRecording = (
   config: StreamingUrlsConfig,
   subscribe: SubscribeToStreamingInfo = subscribeToStreamingInfo,
 ): (() => void) => {
-  let stopped = false;
+  let subscription: ManagedSubscription | undefined;
   const sentValues: Record<StreamingSite, string | null | undefined> = {
     niconico: undefined,
     youtube: undefined,
@@ -51,7 +56,7 @@ export const startStreamingUrlsRecording = (
   const writeUrl = (site: StreamingSite, next: string | null): void => {
     writeChains[site] = writeChains[site]
       .then(async () => {
-        if (stopped || sentValues[site] === next) {
+        if (subscription?.stopped || sentValues[site] === next) {
           return;
         }
         try {
@@ -67,37 +72,29 @@ export const startStreamingUrlsRecording = (
   };
 
   const handleStreamingInfo = (message: StreamingInfoMessage): void => {
-    if (stopped) {
+    if (subscription?.stopped) {
       return;
     }
     writeUrl(message.site, streamUrlOf(message));
   };
 
   const clearStreamingUrls = (): void => {
-    if (stopped) {
+    if (subscription?.stopped) {
       return;
     }
-    writeUrl("niconico", null);
-    writeUrl("youtube", null);
+    for (const site of STREAMING_SITES) {
+      writeUrl(site, null);
+    }
   };
 
-  let unsubscribe: (() => void) | undefined;
   try {
-    unsubscribe = subscribe(
-      config.hubUrl,
-      handleStreamingInfo,
-      clearStreamingUrls,
+    subscription = startManagedSubscription(() =>
+      subscribe(config.hubUrl, handleStreamingInfo, clearStreamingUrls),
     );
   } catch (error) {
-    stopped = true;
+    subscription = { stopped: true, stop: () => {} };
     throw error;
   }
 
-  return () => {
-    if (stopped) {
-      return;
-    }
-    stopped = true;
-    unsubscribe?.();
-  };
+  return () => subscription?.stop();
 };

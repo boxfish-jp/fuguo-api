@@ -1,7 +1,5 @@
-import {
-  createHomeReporterClient,
-  readHomeReporterApiConfig,
-} from "./home_reporter_client";
+import { createHomeReporterClient } from "./home_reporter_client";
+import { readHomeReporterApiConfig } from "./home_reporter_config";
 import { readLivenessConfig, startLivenessRecording } from "./liveness";
 import { startNowPlayingPublishing } from "./now_playing_publisher";
 import {

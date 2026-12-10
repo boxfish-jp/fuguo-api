@@ -1,10 +1,10 @@
+import type { StreamingSite } from "@fuguo-api/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HomeReporterClient } from "../src/home_reporter_client";
 import type {
   StreamingInfoMessage,
-  StreamingSite,
   SubscribeToStreamingInfo,
-} from "../src/streaming_kit_hub";
+} from "../src/streaming_info";
 import {
   readStreamingUrlsConfig,
   startStreamingUrlsRecording,

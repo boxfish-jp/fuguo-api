@@ -1,9 +1,6 @@
 import { isMediaInfoMessage, type MediaInfoMessage } from "@fuguo-api/shared";
 import { describe, expect, it } from "vitest";
-import {
-  canonicalMediaInfoString,
-  isSameMediaInfo,
-} from "../src/canonical_media_info";
+import { isSameMediaInfo } from "../src/now_playing_core";
 
 const validMessage: MediaInfoMessage = {
   type: "mediaInfo",
@@ -55,28 +52,6 @@ describe("isMediaInfoMessage", () => {
     ["playbackStatusが違う", { ...validMessage, playbackStatus: "Buffering" }],
   ])("%sメッセージを弾く", (_name, value) => {
     expect(isMediaInfoMessage(value)).toBe(false);
-  });
-});
-
-describe("canonicalMediaInfoString", () => {
-  it("キーの順序が違っても同じ文字列を返す", () => {
-    const reordered = {
-      playbackStatus: validMessage.playbackStatus,
-      uri: validMessage.uri,
-      artworkUrl: validMessage.artworkUrl,
-      album: validMessage.album,
-      artist: validMessage.artist,
-      duration: validMessage.duration,
-      progress: validMessage.progress,
-      episode: validMessage.episode,
-      title: validMessage.title,
-      kind: validMessage.kind,
-      type: validMessage.type,
-    };
-
-    expect(canonicalMediaInfoString(reordered)).toBe(
-      canonicalMediaInfoString(validMessage),
-    );
   });
 });
 
