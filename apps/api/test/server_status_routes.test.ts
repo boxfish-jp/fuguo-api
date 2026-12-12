@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import app from "../src/app";
 import type { Bindings } from "../src/env";
-import app from "../src/index";
 
 type KvGet = (
   key: string,
