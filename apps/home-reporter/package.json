@@ -15,7 +15,8 @@
     "@fuguo-api/shared": "workspace:*",
     "socket.io-client": "^4.8.1",
     "socket.io-msgpack-parser": "^3.0.2",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^25.9.9",

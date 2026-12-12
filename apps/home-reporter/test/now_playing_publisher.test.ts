@@ -19,13 +19,13 @@ const createClient = (): HomeReporterClient => ({
   signedHeaders: vi.fn(() => signedHeaders),
 });
 
-const mediaInfo = (progress = 123): MediaInfoMessage => ({
+const mediaInfo = (progressSeconds = 123): MediaInfoMessage => ({
   type: "mediaInfo",
   kind: "anime",
   title: "テストアニメ",
   episode: "3",
-  progress,
-  duration: 1440,
+  progressSeconds,
+  durationSeconds: 1440,
   artist: "",
   album: "",
   artworkUrl: "",
