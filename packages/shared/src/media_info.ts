@@ -14,7 +14,7 @@ export const MediaInfoMessageSchema = z.looseObject({
   playbackStatus: z
     .enum(["Playing", "Paused", "Stopped"])
     .describe(
-      "`Playing` は再生中を表す。`Paused` は再生位置を保ったまま一時停止中で再開できる状態を表す。`Stopped` は停止中で再生されていない状態を表す。`Stopped` では文字列が空で `progressSeconds` と `durationSeconds` が 0 になることがある。",
+      "`Playing` は再生中を表す。`Paused` は一時停止を表す。`Stopped` は再生終了を表す。`Stopped` では文字列が空で `progressSeconds` と `durationSeconds` が 0 になることがある。",
     ),
 });
 

@@ -201,13 +201,11 @@ describe("GET /asyncapi.json", () => {
       "単位はこの仕様では定義されていない",
     );
     expect(schema.properties.playbackStatus.description).toContain("再生中");
-    expect(schema.properties.playbackStatus.description).toContain(
-      "一時停止中",
-    );
-    expect(schema.properties.playbackStatus.description).toContain(
-      "再開できる",
-    );
-    expect(schema.properties.playbackStatus.description).toContain("停止中");
+    expect(schema.properties.playbackStatus.description).toContain("一時停止");
+    expect(schema.properties.playbackStatus.description).toContain("再生終了");
+    expect(schema.description).toContain("再生中を表す `Playing`");
+    expect(schema.description).toContain("一時停止を表す `Paused`");
+    expect(schema.description).toContain("再生終了を表す `Stopped`");
   });
 
   it("MediaInfoMessageのスキーマが共有の定義と一致する", async () => {

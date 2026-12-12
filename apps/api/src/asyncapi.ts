@@ -9,7 +9,7 @@ import { z } from "zod";
 const mediaInfoPayloadSchema: Record<string, unknown> = {
   ...z.toJSONSchema(MediaInfoMessageSchema),
   description:
-    "再生中の音楽やアニメの更新時に送られる1通分のJSONである。`type` は常に `mediaInfo` である。文字列の `title`・`episode`・`artist`・`album`・`artworkUrl`・`uri` と、数値の `progressSeconds`・`durationSeconds`、`kind` と `playbackStatus` からなる。`progressSeconds` は再生位置、`durationSeconds` は総再生時間で、どちらも秒単位の数値である。`kind` は `anime`（アニメ）か `music`（音楽）であり、`playbackStatus` は `Playing`・`Paused`・`Stopped` のいずれかである。文字列は空の場合がある。スキーマで定義されていないフィールドが含まれていてもそのまま送られるため、受信側は知らないフィールドを無視してよい。",
+    "再生中の音楽やアニメの更新時に送られる1通分のJSONである。`type` は常に `mediaInfo` である。文字列の `title`・`episode`・`artist`・`album`・`artworkUrl`・`uri` と、数値の `progressSeconds`・`durationSeconds`、`kind` と `playbackStatus` からなる。`progressSeconds` は再生位置、`durationSeconds` は総再生時間で、どちらも秒単位の数値である。`kind` は `anime`（アニメ）か `music`（音楽）であり、`playbackStatus` は再生中を表す `Playing`、一時停止を表す `Paused`、再生終了を表す `Stopped` のいずれかである。文字列は空の場合がある。スキーマで定義されていないフィールドが含まれていてもそのまま送られるため、受信側は知らないフィールドを無視してよい。",
   additionalProperties: true,
 };
 delete mediaInfoPayloadSchema.$schema;
