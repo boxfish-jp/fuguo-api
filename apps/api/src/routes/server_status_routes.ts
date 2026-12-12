@@ -1,4 +1,7 @@
-import { SERVER_STATUS_PATH } from "@fuguo-api/shared";
+import {
+  HOME_REPORTER_DEFAULT_TTL_SECONDS,
+  SERVER_STATUS_PATH,
+} from "@fuguo-api/shared";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { AppEnv } from "../env";
 import { getCachedKvValue, SERVER_STATUS_KEY } from "../kv_access";
@@ -9,15 +12,14 @@ const route = createRoute({
   path: SERVER_STATUS_PATH,
   tags: ["ServerStatus"],
   summary: "宅内サーバーが稼働しているかを返す",
-  description:
-    "KVに残る稼働記録の有無で宅内サーバーの稼働を判定する。有無のみで判定するため、cacheTtlにより最大30秒ほど遅れる。",
+  description: `宅内サーバーの稼働記録があるかどうかで稼働を判定する。反映は最大30秒遅れる場合がある。記録は既定で${HOME_REPORTER_DEFAULT_TTL_SECONDS}秒で失効するため、サーバー停止後も失効までは \`alive:true\` になる場合がある。`,
   responses: {
     200: {
       description: "宅内サーバーの稼働状態",
       content: { "application/json": { schema: ServerStatusSchema } },
     },
     500: {
-      description: "KVの読み取りに失敗した",
+      description: "データの取得に失敗した。JSONではなくテキストが返る。",
       content: { "text/plain": { schema: z.string() } },
     },
   },

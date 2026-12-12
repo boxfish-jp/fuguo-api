@@ -67,15 +67,15 @@
    curl https://fuguo_api.<subdomain>.workers.dev/api/server_status
    ```
 
-   `{"alive":true}` が返れば成功です。宅内サーバーの起動ログに `401: unauthorized` が出る場合は、公開鍵の設定か時計のずれ（許容範囲は 300 秒）を確認してください。
+   `{"alive":true}` が返れば成功です。宅内サーバーの起動ログに `401: unauthorized` が出る場合は、公開鍵の設定か時計のずれ（書き込みAPIでは300秒、再生中情報のWebSocket接続では60秒）を確認してください。
 
 ## 記録
 
-home-reporter は streamingkit の hub から配信情報を受け取り、Worker の書き込みエンドポイント経由で記録します。パラメータとエラーコードは [API](#api) のドキュメントを参照してください。
+home-reporter は streamingkit の hub から配信情報を受け取り、Worker の書き込みエンドポイント経由で記録します。書き込みエンドポイントのパラメータとエラーコードは公開仕様には載っていないため、[apps/api/src/routes/home_reporter_routes.ts](apps/api/src/routes/home_reporter_routes.ts) と [apps/api/src/schemas](apps/api/src/schemas) を見てください。署名対象の文字列は [packages/shared/src/home_reporter_auth.ts](packages/shared/src/home_reporter_auth.ts) の `formatHomeReporterSignedPayload` です。署名の検証条件は [apps/api/src/verify_home_reporter_signature.ts](apps/api/src/verify_home_reporter_signature.ts) を見てください。
 
-## now_playing メディア情報の配信
+## 再生中の音楽やアニメの更新
 
-WebSocket の仕様は `/asyncapi.json` の AsyncAPI ドキュメントを参照してください。購読用エンドポイントは `wss://<api>/api/now_playing/ws` です。`<api>` は `FUGUO_API_BASE_URL` のホスト名で、例えば次のコマンドで接続できます。
+WebSocket の仕様は `/asyncapi.json` の AsyncAPI ドキュメントを参照してください。接続先は `wss://<api>/api/now_playing/ws` です。`<api>` は `FUGUO_API_BASE_URL` のホスト名で、例えば次のコマンドで接続できます。ブラウザでは同じホストの `/docs` の WebSocket API タブからも確認できます。
 
 ```sh
 npx wscat -c wss://fuguo_api.<subdomain>.workers.dev/api/now_playing/ws
@@ -169,7 +169,7 @@ home-manager switch --flake .#<name>
 
 ## API
 
-REST API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `/docs` に API リファレンスがあります。WebSocket エンドポイントの仕様は `/asyncapi.json` の AsyncAPI スキーマで確認できます。
+REST API の仕様は `/openapi.json` の OpenAPI スキーマで確認できます。ブラウザでは `FUGUO_API_BASE_URL` と同じホストの `/docs` に API リファレンスがあり、REST API と WebSocket API（AsyncAPI、`/asyncapi.json`）をページ内で切り替えて見られます。
 
 ## CI/CD
 

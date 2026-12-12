@@ -3,11 +3,7 @@ import { Scalar } from "@scalar/hono-api-reference";
 import { asyncApiDocument } from "./asyncapi";
 import type { AppEnv } from "./env";
 import { girlfriendRoutes } from "./routes/girlfriend_routes";
-import {
-  homeReporterRoutes,
-  serverStatusPostRoute,
-  streamingUrlsPostRoute,
-} from "./routes/home_reporter_routes";
+import { homeReporterRoutes } from "./routes/home_reporter_routes";
 import { nowPlayingRoutes } from "./routes/now_playing_routes";
 import { serverStatusRoutes } from "./routes/server_status_routes";
 import { streamingUrlsRoutes } from "./routes/streaming_urls_routes";
@@ -20,15 +16,13 @@ app.route("/", nowPlayingRoutes);
 app.route("/", serverStatusRoutes);
 app.route("/", streamingUrlsRoutes);
 
-app.openAPIRegistry.registerPath(serverStatusPostRoute);
-app.openAPIRegistry.registerPath(streamingUrlsPostRoute);
-
 app.doc("/openapi.json", {
   openapi: "3.0.0",
   info: {
     title: "fuguo-api",
     version: "v1",
-    description: "ニコ生に生息しているふぐおの色んな情報が取れるAPI",
+    description:
+      "ふぐおの配信や稼働に関する情報を返す公開API。認証は不要であり、`/docs` を開いたホストへのGETで取得できる。",
   },
 });
 
@@ -37,7 +31,19 @@ app.get("/asyncapi.json", (c) => c.json(asyncApiDocument));
 app.get(
   "/docs",
   Scalar({
-    url: "/openapi.json",
+    sources: [
+      {
+        title: "REST API",
+        slug: "openapi",
+        url: "/openapi.json",
+        default: true,
+      },
+      {
+        title: "WebSocket API",
+        slug: "asyncapi",
+        url: "/asyncapi.json",
+      },
+    ],
     pageTitle: "fuguo-api API Reference",
   }),
 );

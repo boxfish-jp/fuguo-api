@@ -6,7 +6,7 @@ const route = createRoute({
   path: "/api/girlfriend",
   tags: ["Girlfriend"],
   summary: "彼女がいるかを返す",
-  description: "彼女がいるかどうかを返す。",
+  description: "常に `false` を返す。",
   responses: {
     200: {
       description: "彼女の有無",
