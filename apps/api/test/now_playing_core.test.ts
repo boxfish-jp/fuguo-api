@@ -6,14 +6,14 @@ import {
   type NowPlayingStorage,
 } from "../src/now_playing_core";
 
-const mediaInfo = (progress = 123): string =>
+const mediaInfo = (progressSeconds = 123): string =>
   JSON.stringify({
     type: "mediaInfo",
     kind: "anime",
     title: "テストアニメ",
     episode: "3",
-    progress,
-    duration: 1440,
+    progressSeconds,
+    durationSeconds: 1440,
     artist: "",
     album: "",
     artworkUrl: "",

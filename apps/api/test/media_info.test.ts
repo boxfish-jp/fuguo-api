@@ -7,8 +7,8 @@ const validMessage: MediaInfoMessage = {
   kind: "anime",
   title: "テストアニメ",
   episode: "3",
-  progress: 123,
-  duration: 1440,
+  progressSeconds: 123,
+  durationSeconds: 1440,
   artist: "",
   album: "",
   artworkUrl: "https://example.com/artwork.png",
@@ -43,11 +43,14 @@ describe("isMediaInfoMessage", () => {
     ["kindが違う", { ...validMessage, kind: "movie" }],
     ["titleが文字列でない", { ...validMessage, title: 1 }],
     ["episodeが欠落", { ...validMessage, episode: undefined }],
-    ["progressが数値でない", { ...validMessage, progress: "123" }],
-    ["progressがNaN", { ...validMessage, progress: Number.NaN }],
     [
-      "durationが無限大",
-      { ...validMessage, duration: Number.POSITIVE_INFINITY },
+      "progressSecondsが数値でない",
+      { ...validMessage, progressSeconds: "123" },
+    ],
+    ["progressSecondsがNaN", { ...validMessage, progressSeconds: Number.NaN }],
+    [
+      "durationSecondsが無限大",
+      { ...validMessage, durationSeconds: Number.POSITIVE_INFINITY },
     ],
     ["artistが文字列でない", { ...validMessage, artist: null }],
     ["albumが文字列でない", { ...validMessage, album: 1 }],
@@ -72,8 +75,8 @@ describe("isSameMediaInfo", () => {
         artworkUrl: validMessage.artworkUrl,
         album: validMessage.album,
         artist: validMessage.artist,
-        duration: validMessage.duration,
-        progress: validMessage.progress,
+        durationSeconds: validMessage.durationSeconds,
+        progressSeconds: validMessage.progressSeconds,
         episode: validMessage.episode,
         title: validMessage.title,
         kind: validMessage.kind,
@@ -82,9 +85,9 @@ describe("isSameMediaInfo", () => {
     ).toBe(true);
   });
 
-  it("progressが変わればfalseを返す", () => {
+  it("progressSecondsが変わればfalseを返す", () => {
     expect(
-      isSameMediaInfo(validMessage, { ...validMessage, progress: 124 }),
+      isSameMediaInfo(validMessage, { ...validMessage, progressSeconds: 124 }),
     ).toBe(false);
   });
 
