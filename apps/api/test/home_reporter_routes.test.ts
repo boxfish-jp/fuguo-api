@@ -355,4 +355,30 @@ describe("POST /api/streaming_urls", () => {
     expect(response.status).toBe(400);
     expect(put).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["IPv6アドレスのurl", { site: "niconico", url: "https://[::1]/watch" }],
+    [
+      "明示ポート付きのurl",
+      { site: "niconico", url: "https://example.com:8443/watch" },
+    ],
+    [
+      "大文字HTTPSのurl",
+      { site: "niconico", url: "HTTPS://example.com/watch" },
+    ],
+  ])("%sなら204を返す", async (_name, body) => {
+    const keyPair = createEd25519KeyPair();
+    const { env, put } = createEnv(keyPair.publicKeyBase64);
+    const bodyText = JSON.stringify(body);
+
+    const response = await app.request(
+      "/api/streaming_urls",
+      signedPost(keyPair.privateKey, "/api/streaming_urls", bodyText),
+      env,
+    );
+
+    expect(response.status).toBe(204);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][1]).toBe(JSON.stringify(body.url));
+  });
 });

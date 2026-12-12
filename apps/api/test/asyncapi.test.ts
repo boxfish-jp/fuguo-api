@@ -1,19 +1,16 @@
 import {
   AUTO_RESPONSE_REQUEST,
   AUTO_RESPONSE_RESPONSE,
-  HOME_REPORTER_SIGNATURE_HEADER,
-  HOME_REPORTER_TIMESTAMP_HEADER,
   isMediaInfoMessage,
   type MediaInfoMessage,
-  NOW_PLAYING_UPSTREAM_PATH,
   NOW_PLAYING_WS_PATH,
 } from "@fuguo-api/shared";
 import { describe, expect, it } from "vitest";
 import app from "../src/app";
-import { MAX_MEDIA_INFO_LENGTH_CHARS } from "../src/now_playing_core";
 
 type AsyncApiMessage = {
   payload?: { type?: string; enum?: string[] };
+  examples?: Array<{ name: string; value: Record<string, unknown> }>;
 };
 
 type AsyncApiDocument = {
@@ -30,20 +27,20 @@ type AsyncApiDocument = {
   channels: Record<
     string,
     {
+      title?: string;
       address: string;
       description?: string;
       messages: Record<string, AsyncApiMessage>;
-      "x-maxMessageLengthChars"?: number;
     }
   >;
   operations: Record<
     string,
     {
       action: string;
+      summary?: string;
       channel: { $ref: string };
       messages?: Array<{ $ref: string }>;
       reply?: { messages?: Array<{ $ref: string }> };
-      security?: Array<Record<string, string[]>>;
     }
   >;
   components: {
@@ -57,10 +54,6 @@ type AsyncApiDocument = {
         >;
         additionalProperties: boolean;
       }
-    >;
-    securitySchemes: Record<
-      string,
-      { type?: string; in?: string; name?: string; description: string }
     >;
   };
 };
@@ -119,32 +112,43 @@ describe("GET /asyncapi.json", () => {
   it("チャンネルのアドレスが共有のパス定数と一致する", async () => {
     const document = await fetchDocument();
 
-    expect(document.channels.nowPlaying.address).toBe(NOW_PLAYING_WS_PATH);
-    expect(document.channels.nowPlayingUpstream.address).toBe(
-      NOW_PLAYING_UPSTREAM_PATH,
+    expect(Object.keys(document.channels)).toEqual(["nowPlaying"]);
+    expect(document.channels.nowPlaying.title).toBe(
+      "再生中の音楽やアニメの更新",
     );
+    expect(document.channels.nowPlaying.address).toBe(NOW_PLAYING_WS_PATH);
   });
 
-  it("operationの視点がサーバで購読側へ送りhome-reporterから受け取る", async () => {
+  it("securitySchemesを含まない", async () => {
     const document = await fetchDocument();
 
+    expect("securitySchemes" in document.components).toBe(false);
+  });
+
+  it("operationの視点がサーバで再生中の音楽やアニメの更新を送る", async () => {
+    const document = await fetchDocument();
+
+    expect(Object.keys(document.operations).sort()).toEqual([
+      "replyPongToSubscriberPing",
+      "sendMediaInfoToSubscribers",
+    ]);
     expect(document.operations.sendMediaInfoToSubscribers.action).toBe("send");
+    expect(document.operations.sendMediaInfoToSubscribers.summary).toBe(
+      "再生中の音楽やアニメの更新を受け取る",
+    );
     expect(document.operations.sendMediaInfoToSubscribers.messages).toEqual([
       { $ref: "#/channels/nowPlaying/messages/mediaInfo" },
     ]);
-    expect(document.operations.receiveMediaInfoFromHomeReporter.action).toBe(
-      "receive",
-    );
-    expect(
-      document.operations.receiveMediaInfoFromHomeReporter.messages,
-    ).toEqual([{ $ref: "#/channels/nowPlayingUpstream/messages/mediaInfo" }]);
   });
 
-  it("pingへの自動応答が購読側とhome-reporterからの接続の両方にある", async () => {
+  it("pingへの自動応答がある", async () => {
     const document = await fetchDocument();
 
     expect(document.operations.replyPongToSubscriberPing.action).toBe(
       "receive",
+    );
+    expect(document.operations.replyPongToSubscriberPing.summary).toBe(
+      "`ping` への自動応答として `pong` を返す",
     );
     expect(document.operations.replyPongToSubscriberPing.messages).toEqual([
       { $ref: "#/channels/nowPlaying/messages/ping" },
@@ -152,15 +156,26 @@ describe("GET /asyncapi.json", () => {
     expect(
       document.operations.replyPongToSubscriberPing.reply?.messages,
     ).toEqual([{ $ref: "#/channels/nowPlaying/messages/pong" }]);
-    expect(document.operations.replyPongToUpstreamPing.reply?.messages).toEqual(
-      [{ $ref: "#/channels/nowPlayingUpstream/messages/pong" }],
-    );
     expect(document.channels.nowPlaying.messages.pong.payload?.enum).toEqual([
       AUTO_RESPONSE_RESPONSE,
     ]);
     expect(document.channels.nowPlaying.messages.ping.payload?.enum).toEqual([
       AUTO_RESPONSE_REQUEST,
     ]);
+  });
+
+  it("mediaInfoのexamplesにanimeとmusicが含まれる", async () => {
+    const document = await fetchDocument();
+    const examples = document.channels.nowPlaying.messages.mediaInfo.examples;
+
+    expect(examples).toHaveLength(2);
+    expect(examples?.map((example) => example.value.kind).sort()).toEqual([
+      "anime",
+      "music",
+    ]);
+    for (const example of examples ?? []) {
+      expect(isMediaInfoMessage(example.value), example.name).toBe(true);
+    }
   });
 
   it("MediaInfoMessageのスキーマが共有の定義と一致する", async () => {
@@ -256,48 +271,7 @@ describe("GET /asyncapi.json", () => {
     const document = await fetchDocument();
 
     expect(document.channels.nowPlaying.description).toContain(
-      "保存値が mediaInfo として不正な場合は何も送られない",
+      "保存値が `mediaInfo` として不正な場合は送られない",
     );
-  });
-
-  it("home-reporterからの送信の最大長が実装の上限と一致する", async () => {
-    const document = await fetchDocument();
-
-    expect(
-      document.channels.nowPlayingUpstream["x-maxMessageLengthChars"],
-    ).toBe(MAX_MEDIA_INFO_LENGTH_CHARS);
-  });
-
-  it("署名スキームがヘッダ名・書式・許容ずれ・401を書く", async () => {
-    const document = await fetchDocument();
-    const description =
-      document.components.securitySchemes.homeReporterSignature.description;
-
-    expect(description).toContain(HOME_REPORTER_TIMESTAMP_HEADER);
-    expect(description).toContain(HOME_REPORTER_SIGNATURE_HEADER);
-    expect(description).toContain("SHA-256");
-    expect(description).toContain("60秒");
-    expect(description).toContain("401");
-    expect(
-      document.components.securitySchemes.homeReporterTimestamp,
-    ).toMatchObject({
-      type: "apiKey",
-      in: "header",
-      name: HOME_REPORTER_TIMESTAMP_HEADER,
-    });
-    expect(
-      document.components.securitySchemes.homeReporterSignature,
-    ).toMatchObject({
-      type: "apiKey",
-      in: "header",
-      name: HOME_REPORTER_SIGNATURE_HEADER,
-    });
-    expect(
-      document.operations.receiveMediaInfoFromHomeReporter.security,
-    ).toEqual([{ homeReporterTimestamp: [], homeReporterSignature: [] }]);
-    expect(document.operations.replyPongToUpstreamPing.security).toEqual([
-      { homeReporterTimestamp: [], homeReporterSignature: [] },
-    ]);
-    expect(document.channels.nowPlayingUpstream.description).toContain("401");
   });
 });

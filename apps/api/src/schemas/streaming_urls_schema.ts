@@ -49,27 +49,16 @@ export const StreamingUrlsValueSchema = z.object({
 export const StreamingUrlsSchema = StreamingUrlsValueSchema.nullable().openapi(
   "StreamingUrls",
   {
-    description: "配信中のサイト別URL。配信していなければnull",
+    description: "配信中のサイト別URL。応答全体が `null` になる場合がある。",
   },
 );
 
-export const StreamingUrlsPostSchema = z
-  .object({
-    site: z.enum(STREAMING_SITES).openapi({
-      example: "niconico",
-      description: "配信サイト",
-    }),
-    url: z
-      .string()
-      .max(MAX_STREAMING_URL_LENGTH_CHARS)
-      .regex(new RegExp(STREAMING_URL_PATTERN))
-      .refine(isStreamingUrl)
-      .nullable()
-      .openapi({
-        example: "https://live.nicovideo.jp/watch/lv351748501",
-        description: `配信URL。httpsのみでホスト名が必要、ユーザー情報・空白・制御文字は不可 ${MAX_STREAMING_URL_LENGTH_CHARS}文字まで。配信していなければnull`,
-      }),
-  })
-  .openapi("StreamingUrlsPost", {
-    description: "サイト別の配信URLを記録するための本文",
-  });
+export const StreamingUrlsPostSchema = z.object({
+  site: z.enum(STREAMING_SITES),
+  url: z
+    .string()
+    .max(MAX_STREAMING_URL_LENGTH_CHARS)
+    .regex(new RegExp(STREAMING_URL_PATTERN))
+    .refine(isStreamingUrl)
+    .nullable(),
+});

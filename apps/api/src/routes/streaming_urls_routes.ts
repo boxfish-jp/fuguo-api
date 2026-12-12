@@ -1,4 +1,8 @@
-import { parseJson, STREAMING_URLS_PATH } from "@fuguo-api/shared";
+import {
+  HOME_REPORTER_DEFAULT_TTL_SECONDS,
+  parseJson,
+  STREAMING_URLS_PATH,
+} from "@fuguo-api/shared";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { AppEnv } from "../env";
 import {
@@ -29,15 +33,14 @@ const route = createRoute({
   path: STREAMING_URLS_PATH,
   tags: ["StreamingUrls"],
   summary: "配信中のサイト別URLを返す",
-  description:
-    "KVに記録されたサイト別の配信URLを読み、配信していればそのURLを返す。配信していなければnull。宅内サーバーが生存していない場合もnull。cacheTtlにより最大30秒ほど遅れる。",
+  description: `配信中のサイト別URLを返す。宅内サーバーが稼働していない場合と、どちらのサイトも配信していない場合は応答全体が \`null\` になる。オブジェクトを返す場合は少なくとも一方にURLがあり、他方は \`null\` になる場合がある。反映は最大30秒遅れる場合がある。記録は既定で${HOME_REPORTER_DEFAULT_TTL_SECONDS}秒で失効するため、サーバー停止後も失効までは稼働していると判定される場合がある。`,
   responses: {
     200: {
-      description: "配信中のサイト別URL。配信していなければnull",
+      description: "配信中のサイト別URL。応答全体が `null` になる場合がある",
       content: { "application/json": { schema: StreamingUrlsSchema } },
     },
     500: {
-      description: "KVの読み取りに失敗した",
+      description: "データの取得に失敗した。JSONではなくテキストが返る。",
       content: { "text/plain": { schema: z.string() } },
     },
   },
