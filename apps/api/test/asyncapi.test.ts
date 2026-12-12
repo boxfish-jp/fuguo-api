@@ -47,10 +47,16 @@ type AsyncApiDocument = {
     schemas: Record<
       string,
       {
+        description?: string;
         required: string[];
         properties: Record<
           string,
-          { type: string; enum?: string[]; const?: string }
+          {
+            type: string;
+            enum?: string[];
+            const?: string;
+            description?: string;
+          }
         >;
         additionalProperties: boolean;
       }
@@ -62,11 +68,11 @@ const mediaInfoFields = [
   "album",
   "artist",
   "artworkUrl",
-  "duration",
+  "durationSeconds",
   "episode",
   "kind",
   "playbackStatus",
-  "progress",
+  "progressSeconds",
   "title",
   "type",
   "uri",
@@ -77,8 +83,8 @@ const validMessage: MediaInfoMessage = {
   kind: "anime",
   title: "title",
   episode: "3",
-  progress: 123,
-  duration: 1440,
+  progressSeconds: 123,
+  durationSeconds: 1440,
   artist: "artist",
   album: "album",
   artworkUrl: "https://example.com/artwork.png",
@@ -175,7 +181,33 @@ describe("GET /asyncapi.json", () => {
     ]);
     for (const example of examples ?? []) {
       expect(isMediaInfoMessage(example.value), example.name).toBe(true);
+      expect(example.value, example.name).toHaveProperty("progressSeconds");
+      expect(example.value, example.name).toHaveProperty("durationSeconds");
+      expect(example.value, example.name).not.toHaveProperty("progress");
+      expect(example.value, example.name).not.toHaveProperty("duration");
     }
+  });
+
+  it("progressSecondsとdurationSecondsの単位とplaybackStatusの定義が書かれている", async () => {
+    const document = await fetchDocument();
+    const schema = document.components.schemas.MediaInfoMessage;
+
+    expect(schema.properties.progressSeconds.description).toContain("秒");
+    expect(schema.properties.durationSeconds.description).toContain("秒");
+    expect(schema.properties).not.toHaveProperty("progress");
+    expect(schema.properties).not.toHaveProperty("duration");
+    expect(schema.description).toContain("秒単位");
+    expect(schema.description).not.toContain(
+      "単位はこの仕様では定義されていない",
+    );
+    expect(schema.properties.playbackStatus.description).toContain("再生中");
+    expect(schema.properties.playbackStatus.description).toContain(
+      "一時停止中",
+    );
+    expect(schema.properties.playbackStatus.description).toContain(
+      "再開できる",
+    );
+    expect(schema.properties.playbackStatus.description).toContain("停止中");
   });
 
   it("MediaInfoMessageのスキーマが共有の定義と一致する", async () => {
@@ -191,8 +223,8 @@ describe("GET /asyncapi.json", () => {
       "Paused",
       "Stopped",
     ]);
-    expect(schema.properties.progress.type).toBe("number");
-    expect(schema.properties.duration.type).toBe("number");
+    expect(schema.properties.progressSeconds.type).toBe("number");
+    expect(schema.properties.durationSeconds.type).toBe("number");
     for (const field of [
       "type",
       "kind",
@@ -249,9 +281,9 @@ describe("GET /asyncapi.json", () => {
       ["kind", 2],
       ["title", 3],
       ["episode", 4],
-      ["progress", "123"],
-      ["progress", Number.NaN],
-      ["duration", Number.POSITIVE_INFINITY],
+      ["progressSeconds", "123"],
+      ["progressSeconds", Number.NaN],
+      ["durationSeconds", Number.POSITIVE_INFINITY],
       ["artist", null],
       ["album", false],
       ["artworkUrl", []],
