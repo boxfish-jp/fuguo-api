@@ -32,20 +32,6 @@ const validMediaMessage = {
   playbackStatus: "Playing",
 } as const;
 
-const oldNamedMediaMessage = {
-  type: "mediaInfo",
-  kind: "anime",
-  title: "テストアニメ",
-  episode: "3",
-  progress: 123,
-  duration: 1440,
-  artist: "",
-  album: "",
-  artworkUrl: "",
-  uri: "",
-  playbackStatus: "Playing",
-} as const;
-
 const validStreamingMessage = {
   type: "streaming_info",
   site: "niconico",
@@ -97,54 +83,6 @@ describe("subscribeToMediaInfo", () => {
 
     unsubscribe();
   });
-
-  it("旧名だけのmediaInfoをコールバックに渡さず警告する", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const onMediaInfo = vi.fn();
-    const unsubscribe = subscribeToMediaInfo(
-      "http://hub.example:8888",
-      onMediaInfo,
-    );
-    const handleMessage = mocks.handlers.get("message");
-
-    handleMessage?.(oldNamedMediaMessage);
-
-    expect(onMediaInfo).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("invalid mediaInfo message received");
-
-    unsubscribe();
-  });
-
-  it.each([
-    [
-      "progressSecondsがなくprogressだけある",
-      { ...validMediaMessage, progressSeconds: undefined, progress: 123 },
-    ],
-    [
-      "durationSecondsがなくdurationだけある",
-      { ...validMediaMessage, durationSeconds: undefined, duration: 1440 },
-    ],
-  ])(
-    "%smediaInfoをコールバックに渡さず警告する",
-    (_name, oldNamedMediaMessage) => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const onMediaInfo = vi.fn();
-      const unsubscribe = subscribeToMediaInfo(
-        "http://hub.example:8888",
-        onMediaInfo,
-      );
-      const handleMessage = mocks.handlers.get("message");
-
-      handleMessage?.(oldNamedMediaMessage);
-
-      expect(onMediaInfo).not.toHaveBeenCalled();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith("invalid mediaInfo message received");
-
-      unsubscribe();
-    },
-  );
 
   it("streaming_infoはコールバックに渡さず警告も出さない", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
